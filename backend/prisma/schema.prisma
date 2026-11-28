@@ -1,0 +1,561 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MemberStatus {
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum RoleKind {
+  GRADE
+  ASSIGNMENT
+}
+
+enum SessionStage {
+  MFA_PENDING
+  ACTIVE
+}
+
+enum AnnouncementKind {
+  OFFICIAL
+  ALERT
+  NEWS
+}
+
+enum NotificationKind {
+  ANNOUNCEMENT
+  GRADE
+  ACCOUNT
+  SECURITY
+  MINECRAFT
+  DATABASE
+}
+
+enum GradeChange {
+  PROMOTION
+  DEMOTION
+  ASSIGNED
+  REMOVED
+  LATERAL
+}
+
+model User {
+  id                 String       @id @default(cuid())
+  username           String       @unique
+  displayName        String
+  about              String?
+  passwordHash       String
+  mustChangePassword Boolean      @default(true)
+  passwordChangedAt  DateTime?
+  totpSecretEnc      String?
+  totpPendingEnc     String?
+  totpEnabled        Boolean      @default(false)
+  totpLastStep       Int?
+  status             MemberStatus @default(ACTIVE)
+  gradeId            String?
+  joinedAt           DateTime     @default(now())
+  lastLoginAt        DateTime?
+  failedLoginCount   Int          @default(0)
+  lockedUntil        DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  deletedAt          DateTime?
+
+  grade                Role?                   @relation("UserGrade", fields: [gradeId], references: [id], onDelete: Restrict)
+  minecraft            MinecraftAccount?
+  assignments          UserRole[]              @relation("UserAssignments")
+  assignmentsGiven     UserRole[]              @relation("AssignmentGrantor")
+  permissions          UserPermission[]        @relation("UserDirectPermissions")
+  permissionsGiven     UserPermission[]        @relation("PermissionGrantor")
+  sessions             Session[]
+  loginAttempts        LoginAttempt[]
+  linkCodes            AccountLinkCode[]
+  auditLogs            AuditLog[]              @relation("AuditActor")
+  announcements        Announcement[]          @relation("AnnouncementAuthor")
+  announcementsDeleted Announcement[]          @relation("AnnouncementDeleter")
+  notifications        Notification[]
+  roleHistory          RoleHistory[]           @relation("RoleSubject")
+  roleHistoryActions   RoleHistory[]           @relation("RoleActor")
+  settingsChanged      Setting[]
+  motivesTaken         Motive[]                @relation("MotiveTaker")
+  motivesCreated       Motive[]                @relation("MotiveCreator")
+  motivesDeleted       Motive[]                @relation("MotiveDeleter")
+  killStatusChanges    KillStatusChange[]      @relation("KillStatusActor")
+  integrationTokens    IntegrationToken[]
+  killRecordsCreated   KillRecord[]            @relation("KillRecordCreator")
+  killRecordsEdited    KillRecord[]            @relation("KillRecordEditor")
+  killRecordsDeleted   KillRecord[]            @relation("KillRecordDeleter")
+  killParticipations   KillRecordParticipant[]
+  foldersCreated       DocumentFolder[]        @relation("FolderCreator")
+  documentsCreated     Document[]              @relation("DocumentCreator")
+  documentsEdited      Document[]              @relation("DocumentEditor")
+  documentsDeleted     Document[]              @relation("DocumentDeleter")
+
+  @@index([status])
+  @@index([gradeId])
+  @@map("users")
+}
+
+model MinecraftAccount {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  uuid            String    @unique
+  nickname        String
+  linkedAt        DateTime  @default(now())
+  online          Boolean   @default(false)
+  lastSeenAt      DateTime?
+  lastJoinAt      DateTime?
+  playtimeSeconds Int?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([online])
+  @@index([nickname])
+  @@map("minecraft_accounts")
+}
+
+model SkinCache {
+  uuid      String   @id
+  texture   Bytes?
+  model     String   @default("classic")
+  fetchedAt DateTime @default(now())
+
+  @@map("skin_cache")
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  kind        RoleKind @default(GRADE)
+  rank        Int
+  color       String   @default("#E5E5E5")
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  gradeMembers User[]           @relation("UserGrade")
+  assignees    UserRole[]
+  permissions  RolePermission[]
+
+  @@index([kind, rank])
+  @@map("roles")
+}
+
+model Permission {
+  id          String @id @default(cuid())
+  key         String @unique
+  description String
+
+  roles RolePermission[]
+  users UserPermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId       String
+  roleId       String
+  assignedAt   DateTime @default(now())
+  assignedById String?
+
+  user       User  @relation("UserAssignments", fields: [userId], references: [id], onDelete: Cascade)
+  role       Role  @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  assignedBy User? @relation("AssignmentGrantor", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model UserPermission {
+  userId       String
+  permissionId String
+  grantedAt    DateTime @default(now())
+  grantedById  String?
+
+  user       User       @relation("UserDirectPermissions", fields: [userId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  grantedBy  User?      @relation("PermissionGrantor", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@id([userId, permissionId])
+  @@map("user_permissions")
+}
+
+model Session {
+  id            String       @id
+  publicId      String       @unique @default(cuid())
+  userId        String
+  stage         SessionStage @default(ACTIVE)
+  csrfToken     String
+  createdAt     DateTime     @default(now())
+  lastSeenAt    DateTime     @default(now())
+  expiresAt     DateTime
+  ip            String?
+  userAgent     String?
+  revokedAt     DateTime?
+  revokedReason String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  username  String
+  userId    String?
+  success   Boolean
+  reason    String?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([username, createdAt])
+  @@index([ip, createdAt])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("login_attempts")
+}
+
+model AccountLinkCode {
+  id         String    @id @default(cuid())
+  userId     String
+  codeHash   String    @unique
+  uuid       String
+  nickname   String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, consumedAt])
+  @@index([expiresAt])
+  @@map("account_link_codes")
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  targetType String?
+  targetId   String?
+  success    Boolean  @default(true)
+  meta       Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId, createdAt])
+  @@map("audit_logs")
+}
+
+model Announcement {
+  id           String           @id @default(cuid())
+  authorId     String?
+  kind         AnnouncementKind @default(NEWS)
+  title        String
+  body         String
+  pinned       Boolean          @default(false)
+  audienceRank Int?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  editedAt     DateTime?
+  deletedAt    DateTime?
+  deletedById  String?
+
+  author    User? @relation("AnnouncementAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  deletedBy User? @relation("AnnouncementDeleter", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([deletedAt, pinned, createdAt])
+  @@map("announcements")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  kind      NotificationKind
+  title     String
+  body      String?
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model RoleHistory {
+  id           String      @id @default(cuid())
+  subjectId    String
+  actorId      String?
+  change       GradeChange
+  fromRoleId   String?
+  fromRoleName String?
+  toRoleId     String?
+  toRoleName   String?
+  reason       String?
+  createdAt    DateTime    @default(now())
+
+  subject User  @relation("RoleSubject", fields: [subjectId], references: [id], onDelete: Cascade)
+  actor   User? @relation("RoleActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([subjectId, createdAt])
+  @@index([createdAt])
+  @@map("role_history")
+}
+
+model PluginNonce {
+  nonce     String   @id
+  keyId     String
+  expiresAt DateTime
+
+  @@index([expiresAt])
+  @@map("plugin_nonces")
+}
+
+model ServerStatus {
+  id              String    @id
+  online          Boolean   @default(false)
+  playerCount     Int       @default(0)
+  maxPlayers      Int       @default(0)
+  motd            String?
+  version         String?
+  tps             Float?
+  lastHeartbeatAt DateTime?
+  updatedAt       DateTime  @updatedAt
+
+  @@map("server_status")
+}
+
+model Setting {
+  key         String   @id
+  value       Json
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("settings")
+}
+
+// ---------------------------------------------------------------- database: motivi
+
+enum MotiveSeverity {
+  LIEVE
+  AGGRAVANTE
+  GRAVE
+}
+
+/// A motive obtained by a member against a player: the basis for an action (kill, kidnapping, other).
+model Motive {
+  id             String         @id @default(cuid())
+  number         Int            @unique @default(autoincrement())
+  targetNickname String
+  targetKey      String
+  targetUuid     String?
+  title          String
+  description    String?
+  severity       MotiveSeverity
+  videoUrl       String
+  occurredAt     DateTime
+  takenById      String?
+  createdById    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
+  deletedById    String?
+
+  takenBy   User?              @relation("MotiveTaker", fields: [takenById], references: [id], onDelete: SetNull)
+  createdBy User?              @relation("MotiveCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  deletedBy User?              @relation("MotiveDeleter", fields: [deletedById], references: [id], onDelete: SetNull)
+  usages    KillRecordMotive[]
+
+  @@index([targetKey, deletedAt])
+  @@index([targetUuid])
+  @@index([deletedAt, occurredAt])
+  @@index([takenById])
+  @@map("motives")
+}
+
+// ---------------------------------------------------------------- database: abbattimenti
+
+enum ActionKind {
+  ABBATTIMENTO
+  RAPIMENTO
+  ALTRO
+}
+
+enum ActionStatus {
+  DA_VALUTARE
+  IN_ESECUZIONE
+  APPROVATA
+  ANNULLATA
+}
+
+model KillRecord {
+  id             String       @id @default(cuid())
+  number         Int          @unique @default(autoincrement())
+  kind           ActionKind   @default(ABBATTIMENTO)
+  status         ActionStatus @default(DA_VALUTARE)
+  targetNickname String
+  targetKey      String
+  targetUuid     String?
+  targetName     String?
+  forumUrl       String?
+  forumKey       String?
+  notes          String?
+  executedAt     DateTime?
+  createdById    String?
+  updatedById    String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+  deletedById    String?
+
+  createdBy     User?                   @relation("KillRecordCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy     User?                   @relation("KillRecordEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy     User?                   @relation("KillRecordDeleter", fields: [deletedById], references: [id], onDelete: SetNull)
+  participants  KillRecordParticipant[]
+  motives       KillRecordMotive[]
+  statusChanges KillStatusChange[]
+
+  @@index([deletedAt, status, createdAt])
+  @@index([forumKey])
+  @@index([targetKey])
+  @@map("kill_records")
+}
+
+model KillRecordParticipant {
+  killRecordId String
+  userId       String
+
+  killRecord KillRecord @relation(fields: [killRecordId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([killRecordId, userId])
+  @@index([userId])
+  @@map("kill_record_participants")
+}
+
+model KillRecordMotive {
+  killRecordId String
+  motiveId     String
+
+  killRecord KillRecord @relation(fields: [killRecordId], references: [id], onDelete: Cascade)
+  motive     Motive     @relation(fields: [motiveId], references: [id], onDelete: Restrict)
+
+  @@id([killRecordId, motiveId])
+  @@index([motiveId])
+  @@map("kill_record_motives")
+}
+
+model KillStatusChange {
+  id           String        @id @default(cuid())
+  killRecordId String
+  fromStatus   ActionStatus?
+  toStatus     ActionStatus
+  note         String?
+  actorId      String?
+  createdAt    DateTime      @default(now())
+
+  killRecord KillRecord @relation(fields: [killRecordId], references: [id], onDelete: Cascade)
+  actor      User?      @relation("KillStatusActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([killRecordId, createdAt])
+  @@map("kill_status_changes")
+}
+
+// ---------------------------------------------------------------- database: documenti
+
+model DocumentFolder {
+  id          String   @id @default(cuid())
+  name        String
+  parentId    String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  parent    DocumentFolder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  DocumentFolder[] @relation("FolderTree")
+  documents Document[]
+  createdBy User?            @relation("FolderCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([parentId, name])
+  @@map("document_folders")
+}
+
+model Document {
+  id           String    @id @default(cuid())
+  folderId     String?
+  title        String
+  body         String
+  audienceRank Int?
+  pinned       Boolean   @default(false)
+  createdById  String?
+  updatedById  String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+  deletedById  String?
+
+  folder    DocumentFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  createdBy User?           @relation("DocumentCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User?           @relation("DocumentEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+  deletedBy User?           @relation("DocumentDeleter", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([folderId, deletedAt])
+  @@index([deletedAt, updatedAt])
+  @@map("documents")
+}
+
+// ---------------------------------------------------------------- integrations
+
+/// Personal token used by the forum browser extension. Only a SHA-256 of the token is stored.
+model IntegrationToken {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String
+  prefix     String
+  tokenHash  String    @unique
+  scopes     String[]
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  expiresAt  DateTime?
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("integration_tokens")
+}

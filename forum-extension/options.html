@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <title>HYBRIS · Sync forum</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icons/icon-128.png" alt="" width="56" height="56" />
+        <div>
+          <h1>HYBRIS · Sync forum</h1>
+          <p>Collega l'estensione al portale: quando apri un topic di richiesta sul forum, lo stato viene riportato sull'abbattimento collegato.</p>
+        </div>
+      </header>
+
+      <section>
+        <h2>Connessione</h2>
+        <label for="baseUrl">Indirizzo del portale</label>
+        <input id="baseUrl" type="url" placeholder="https://hybris.tuodominio.it" autocomplete="off" spellcheck="false" />
+        <label for="token">Token personale</label>
+        <input id="token" type="password" placeholder="hyb_…" autocomplete="off" spellcheck="false" />
+        <p class="hint">Generalo su HYBRIS in Profilo → Estensione forum. Serve il permesso di valutare gli abbattimenti.</p>
+        <label class="check"><input id="autoSync" type="checkbox" /> Aggiorna lo stato in automatico (altrimenti chiede conferma)</label>
+        <div class="actions">
+          <button id="save" type="button" class="primary">Salva e verifica</button>
+          <span id="status" role="status"></span>
+        </div>
+      </section>
+
+      <section>
+        <h2>Riconoscimento dello stato</h2>
+        <p class="hint">Parole cercate nel titolo del topic e nelle etichette accanto (una per riga). Lo stato finale vince sugli altri.</p>
+        <label for="selector">Selettore CSS del titolo</label>
+        <input id="selector" type="text" placeholder="h1" spellcheck="false" />
+        <div class="grid">
+          <div><label for="kw-DA_VALUTARE">Da valutare</label><textarea id="kw-DA_VALUTARE" rows="4"></textarea></div>
+          <div><label for="kw-IN_ESECUZIONE">In esecuzione</label><textarea id="kw-IN_ESECUZIONE" rows="4"></textarea></div>
+          <div><label for="kw-APPROVATA">Approvata</label><textarea id="kw-APPROVATA" rows="4"></textarea></div>
+          <div><label for="kw-ANNULLATA">Annullata</label><textarea id="kw-ANNULLATA" rows="4"></textarea></div>
+        </div>
+        <div class="actions">
+          <button id="reset" type="button">Ripristina predefiniti</button>
+        </div>
+      </section>
+    </main>
+    <script src="shared.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

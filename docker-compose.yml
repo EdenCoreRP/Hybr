@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: hybris-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hybris
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hybris_dev_only}
+      POSTGRES_DB: hybris
+    ports:
+      - "5432:5432"
+    volumes:
+      - hybris_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hybris -d hybris"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  hybris_pgdata:

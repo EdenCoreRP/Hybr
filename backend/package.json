@@ -1,0 +1,49 @@
+{
+  "name": "@hybris/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../.env src/server.ts",
+    "build": "prisma generate && tsc -p tsconfig.json",
+    "typecheck": "prisma generate && tsc -p tsconfig.json --noEmit",
+    "start": "node --env-file-if-exists=../.env dist/server.js",
+    "bootstrap": "tsx --env-file-if-exists=../.env src/bootstrap.ts",
+    "hash-password": "tsx scripts/hash-password.ts",
+    "db:local": "tsx scripts/local-db.ts",
+    "prisma:generate": "prisma generate",
+    "migrate:dev": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy",
+    "test": "prisma generate && vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@hybris/shared": "0.1.0",
+    "@node-rs/argon2": "2.2.2",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "cookie-parser": "1.4.7",
+    "express": "5.3.0",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "qrcode": "1.5.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/cookie-parser": "1.4.10",
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "@types/qrcode": "1.5.6",
+    "@types/supertest": "7.2.1",
+    "embedded-postgres": "18.7.0-beta.19",
+    "prisma": "7.10.1",
+    "supertest": "7.3.2",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

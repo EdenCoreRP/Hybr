@@ -1,0 +1,33 @@
+{
+  "description": "Shared vectors: backend (vitest) and Paper plugin (JUnit) must both reproduce these values exactly.",
+  "hmac": [
+    {
+      "secret": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "timestamp": "1795890000",
+      "nonce": "n0nce-Test_1234567890ab",
+      "method": "POST",
+      "path": "/plugin/link/consume",
+      "body": "{\"code\":\"ABCD2345\",\"uuid\":\"b50ad385-829d-3141-a216-7e7d7539ba7f\",\"nickname\":\"Notch\"}",
+      "bodySha256": "44f05d6bc77d7b0db75a3b18f0b6aacf4953f947d010dfbafdf8ea7de027b9aa",
+      "canonical": "1795890000\nn0nce-Test_1234567890ab\nPOST\n/plugin/link/consume\n44f05d6bc77d7b0db75a3b18f0b6aacf4953f947d010dfbafdf8ea7de027b9aa",
+      "signature": "49df13e6118640a63a8ee32baa4d0ae9368c284e6e6cdd83f6ec9d9bb68e8f6e"
+    },
+    {
+      "secret": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "timestamp": "1795890000",
+      "nonce": "n0nce-Test_1234567890ab",
+      "method": "GET",
+      "path": "/plugin/members/b50ad385-829d-3141-a216-7e7d7539ba7f",
+      "body": "",
+      "bodySha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical": "1795890000\nn0nce-Test_1234567890ab\nGET\n/plugin/members/b50ad385-829d-3141-a216-7e7d7539ba7f\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signature": "febf4d4625e0fadb18c94bf524133b80660d1ed9c6ec5f8ec0ed4c717489a543"
+    }
+  ],
+  "offlineUuid": {
+    "Notch": "b50ad385-829d-3141-a216-7e7d7539ba7f",
+    "Steve": "5627dd98-e6be-3c21-b8a8-e92344183641",
+    "Hybris_Boss": "ddcfa091-4eb8-37e9-995d-4838c19ef3a3",
+    "a_b_c": "f27d3579-dae6-31d8-af42-92c0b5e0b8f8"
+  }
+}

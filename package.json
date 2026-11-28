@@ -1,0 +1,30 @@
+{
+  "name": "hybris",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build:shared": "npm run build -w @hybris/shared",
+    "build": "npm run build:shared && npm run build -w @hybris/backend && npm run build -w @hybris/frontend",
+    "typecheck": "npm run build:shared && npm run typecheck -w @hybris/backend && npm run typecheck -w @hybris/frontend",
+    "db:local": "npm run db:local -w @hybris/backend",
+    "dev:backend": "npm run dev -w @hybris/backend",
+    "dev:frontend": "npm run dev -w @hybris/frontend",
+    "test": "npm run build:shared && npm run test -w @hybris/backend"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true,
+    "@embedded-postgres/windows-x64@18.7.0-beta.19": true
+  },
+  "overrides": {
+    "effect": "3.22.5"
+  }
+}

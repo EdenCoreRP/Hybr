@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "HYBRIS · Sync forum",
+  "version": "0.1.0",
+  "description": "Legge lo stato delle richieste sul forum di ZeroRoleplay e aggiorna gli abbattimenti sul portale HYBRIS.",
+  "permissions": [
+    "storage"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://zeroroleplay.it/forum/*",
+        "https://www.zeroroleplay.it/forum/*"
+      ],
+      "js": [
+        "shared.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "HYBRIS · Sync forum",
+    "default_icon": {
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "icons": {
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  }
+}
