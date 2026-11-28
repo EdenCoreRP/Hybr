@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="ChangeListManager">
+    <list default="true" id="62be7eee-49f5-41f5-8c5d-afb9ceb1ae2f" name="Changes" comment="a">
+      <change afterPath="$PROJECT_DIR$/.claude/launch.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.env.example" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/README.md" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/package.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/prisma.config.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/prisma/migrations/20261128183313_init/migration.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/prisma/migrations/20261128192212_database_module/migration.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/prisma/migrations/20261128194657_integrations/migration.sql" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/prisma/migrations/migration_lock.toml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/prisma/schema.prisma" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/scripts/hash-password.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/scripts/local-db.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/scripts/pg-cluster.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/app.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/bootstrap.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/config/env.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/lib/crypto.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/lib/db.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/lib/errors.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/lib/http.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/lib/logger.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/lib/password.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/lib/rateLimit.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/lib/totp.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/announcements/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/audit/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/audit/serialize.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/audit/service.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/auth/context.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/auth/middleware.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/auth/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/auth/session.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/dashboard/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/database/common.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/database/documents.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/database/kills.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/database/motives.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/database/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/hierarchy/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/hierarchy/serialize.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/integrations/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/integrations/tokens.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/members/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/members/serialize.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/minecraft/link.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/minecraft/mojang.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/minecraft/nameSync.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/minecraft/players.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/minecraft/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/minecraft/skins.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/notifications/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/notifications/service.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/plugin/hmac.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/plugin/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/profile/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/rbac/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/rbac/service.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/settings/routes.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/settings/service.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/system/retention.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/modules/system/seed.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/src/server.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/helpers/factory.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/helpers/global-setup.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/helpers/setup-env.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/integration/audit.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/integration/auth.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/integration/database.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/integration/idor.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/integration/integrations.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/integration/minecraft.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/integration/rbac.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/integration/totp.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/unit/crypto.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/unit/hmac-skins.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/unit/password.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/unit/rbac.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tests/unit/totp.test.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/tsconfig.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/backend/vitest.config.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/bootstrap/accounts.example.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/docker-compose.yml" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/forum-extension/background.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/forum-extension/content.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/forum-extension/icons/icon-128.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/forum-extension/icons/icon-48.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/forum-extension/manifest.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/forum-extension/options.css" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/forum-extension/options.html" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/forum-extension/options.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/forum-extension/shared.js" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/next-env.d.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/next.config.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/package.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/postcss.config.mjs" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/public/brand/intro.mp4" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/public/brand/logo-mark.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/public/brand/logo-tall.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/attivita/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/comunicazioni/AnnouncementsBoard.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/comunicazioni/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/dashboard/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/abbattimenti/[id]/modifica/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/abbattimenti/[id]/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/abbattimenti/nuovo/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/abbattimenti/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/documenti/FolderActions.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/documenti/[id]/DocumentActions.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/documenti/[id]/modifica/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/documenti/[id]/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/documenti/nuovo/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/documenti/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/motivi/MotivesView.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/motivi/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/database/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/error.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/gerarchia/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/impostazioni/RolesManager.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/impostazioni/SettingsForm.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/impostazioni/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/layout.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/loading.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/membri/CreateMemberButton.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/membri/[id]/MemberAdmin.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/membri/[id]/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/membri/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/profilo/ProfileForms.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/profilo/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/(app)/template.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/apple-icon.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/globals.css" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/icon.png" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/layout.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/login/IntroOverlay.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/login/LoginScreen.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/login/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/not-found.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/password/ForcedPasswordChange.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/app/password/page.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/brand/Logo.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/database/DocumentEditor.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/database/FolderCard.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/database/KillActions.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/database/KillForm.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/database/MemberPicker.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/database/MotiveModal.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/database/PlayerInline.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/database/SeverityPicker.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/database/badges.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/feeds.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/minecraft/PlayerCard.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/minecraft/SkinBody.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/minecraft/SkinHead.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/minecraft/SkinViewer.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/providers/SessionProvider.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/shell/NotificationsMenu.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/shell/ServerIndicator.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/shell/Shell.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/shell/nav.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Badge.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Button.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Chip.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/CopyButton.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Field.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Layout.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Modal.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Pagination.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Popover.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/RelativeTime.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/SearchBox.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Spinner.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/StatusDot.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Table.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Toast.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/components/ui/Tooltip.tsx" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/lib/api.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/lib/format.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/lib/labels.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/lib/members.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/lib/server.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/lib/skin.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/lib/url.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/src/proxy.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/frontend/tsconfig.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/package-lock.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/package.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/shared/package.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/shared/src/constants.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/shared/src/index.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/shared/src/permissions.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/shared/src/schemas.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/shared/src/types.ts" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/shared/tsconfig.json" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/tests/vectors/vectors.json" afterDir="false" />
+    </list>
+    <option name="SHOW_DIALOG" value="false" />
+    <option name="HIGHLIGHT_CONFLICTS" value="true" />
+    <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
+    <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="Git.Settings">
+    <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
+  </component>
+  <component name="GitHubPullRequestSearchHistory"><![CDATA[{
+  "lastFilter": {
+    "state": "OPEN",
+    "assignee": "SolarisCity"
+  }
+}]]></component>
+  <component name="GithubPullRequestsUISettings"><![CDATA[{
+  "selectedUrlAndAccountId": {
+    "url": "https://github.com/SolarisCity/HybrisTesting.git",
+    "accountId": "3f2789ae-2025-4a6c-aae5-a40c4356c851"
+  }
+}]]></component>
+  <component name="ProjectColorInfo">{
+  &quot;associatedIndex&quot;: 5,
+  &quot;fromUser&quot;: false
+}</component>
+  <component name="ProjectId" id="3MkcF5spAhNvXjfQ7QQhvX7eyEP" />
+  <component name="ProjectViewState">
+    <option name="hideEmptyMiddlePackages" value="true" />
+    <option name="showLibraryContents" value="true" />
+  </component>
+  <component name="PropertiesComponent"><![CDATA[{
+  "keyToString": {
+    "ModuleVcsDetector.initialDetectionPerformed": "true",
+    "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
+    "codeWithMe.voiceChat.enabledByDefault": "false",
+    "git-widget-placeholder": "main",
+    "kotlin-language-version-configured": "true",
+    "last_opened_file_path": "C:/Users/Pandy/Desktop/Hy",
+    "nodejs_package_manager_path": "npm",
+    "settings.editor.selected.configurable": "org.jetbrains.plugins.github.ui.GithubSettingsConfigurable",
+    "ts.external.directory.path": "C:\\Users\\Pandy\\Desktop\\Hy\\node_modules\\@typescript\\typescript-win32-x64\\lib"
+  }
+}]]></component>
+  <component name="SharedIndexes">
+    <attachedChunks>
+      <set>
+        <option value="bundled-jdk-30f59d01ecdd-a203e0a19954-intellij.indexing.shared.core-IU-262.10968.63" />
+        <option value="bundled-js-predefined-d6986cc7102b-4abd2a77f808-JavaScript-IU-262.10968.63" />
+      </set>
+    </attachedChunks>
+  </component>
+  <component name="TaskManager">
+    <task active="true" id="Default" summary="Default task">
+      <changelist id="62be7eee-49f5-41f5-8c5d-afb9ceb1ae2f" name="Changes" comment="" />
+      <created>1795897904588</created>
+      <option name="number" value="Default" />
+      <option name="presentableId" value="Default" />
+      <updated>1795897904588</updated>
+    </task>
+    <servers />
+  </component>
+  <component name="TypeScriptGeneratedFilesManager">
+    <option name="version" value="3" />
+  </component>
+  <component name="Vcs.Log.Tabs.Properties">
+    <option name="TAB_STATES">
+      <map>
+        <entry key="MAIN">
+          <value>
+            <State />
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+  <component name="VcsManagerConfiguration">
+    <MESSAGE value="a" />
+    <option name="LAST_COMMIT_MESSAGE" value="a" />
+  </component>
+  <component name="XSLT-Support.FileAssociations.UIState">
+    <expand />
+    <select />
+  </component>
+</project>
