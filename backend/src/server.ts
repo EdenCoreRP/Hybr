@@ -1,4 +1,4 @@
-import { createApp } from "./app.js";
+import app from "./app.js";
 import { env } from "./config/env.js";
 import { prisma } from "./lib/db.js";
 import { logger } from "./lib/logger.js";
@@ -12,7 +12,6 @@ async function main() {
 
   if (env.pluginKeys.length === 0) logger.warn("PLUGIN_KEYS is empty: the Paper plugin cannot authenticate");
 
-  const app = createApp();
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info({ host: env.HOST, port: env.PORT, env: env.NODE_ENV }, "hybris_backend_listening");
   });

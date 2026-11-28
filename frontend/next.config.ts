@@ -18,10 +18,12 @@ const config: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: repoRoot,
   turbopack: { root: repoRoot },
-  // The browser only ever talks to this origin; /api/* is proxied to the backend so the session
-  // cookie stays first-party and no CORS is needed.
+  // The browser only ever talks to this origin. In a deployment the platform routes /api to the
+  // backend service before a request reaches Next, so this rewrite only exists for `next dev`,
+  // where nothing else proxies the API.
   async rewrites() {
-    return [{ source: "/api/:path*", destination: `${backend}/:path*` }];
+    if (process.env.NODE_ENV === "production") return [];
+    return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

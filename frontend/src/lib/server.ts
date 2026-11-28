@@ -3,8 +3,20 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { sessionCookieName, type SessionInfo } from "@hybris/shared";
 
-const BACKEND = (process.env.BACKEND_INTERNAL_URL ?? "http://127.0.0.1:4000").replace(/\/$/, "");
 const SESSION_COOKIE = sessionCookieName(process.env.NODE_ENV === "production");
+
+/**
+ * Base URL of the backend service. In a deployment this is the URL injected by the service
+ * binding; locally it falls back to the dev server.
+ */
+function backendBase(): string {
+  const bound = process.env.BACKEND_INTERNAL_URL;
+  if (bound) return bound.replace(/\/$/, "");
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("BACKEND_INTERNAL_URL is not set: the backend service binding is missing");
+  }
+  return "http://127.0.0.1:4000";
+}
 
 export type ServerResult<T> = { status: number; data: T | null };
 
@@ -20,7 +32,7 @@ export async function backendFetch<T>(path: string): Promise<ServerResult<T>> {
   const ua = hdrs.get("user-agent");
   if (ua) forward["user-agent"] = ua;
 
-  const res = await fetch(`${BACKEND}${path}`, { headers: forward, cache: "no-store" });
+  const res = await fetch(`${backendBase()}/api${path}`, { headers: forward, cache: "no-store" });
   if (res.status === 204) return { status: 204, data: null };
   const data = res.headers.get("content-type")?.includes("application/json") ? ((await res.json()) as T) : null;
   return { status: res.status, data };

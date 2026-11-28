@@ -53,6 +53,14 @@ export function createApp() {
   app.disable("x-powered-by");
   app.set("trust proxy", env.trustProxy);
 
+  // The deployment routes /api/* to this service. Strip the prefix before routing so the routers
+  // below keep their own paths, which the Paper plugin, the forum extension and the tests share.
+  const stripApiPrefix: RequestHandler = (req, _res, next) => {
+    if (req.url === "/api" || req.url.startsWith("/api/")) req.url = req.url.slice(4) || "/";
+    next();
+  };
+
+  app.use(stripApiPrefix);
   app.use(requestContext);
   app.get("/health", async (_req, res) => {
     await prisma.$queryRaw`SELECT 1`;
@@ -89,3 +97,6 @@ export function createApp() {
   app.use(errorHandler);
   return app;
 }
+
+// Vercel's Express builder loads src/app.ts and takes the default export as the application.
+export default createApp();
