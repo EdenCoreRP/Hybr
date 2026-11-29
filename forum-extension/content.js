@@ -14,6 +14,7 @@
   let lastKey = "";
   let busy = false;
   let dismissed = false;
+  let onFormPage = false; // set while the page shows a form the extension fills
 
   const send = (msg) =>
     new Promise((resolve) => {
@@ -128,10 +129,12 @@
   function show(children) {
     if (!host) {
       host = document.createElement("div");
-      host.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:2147483647;";
       root = host.attachShadow({ mode: "closed" });
       document.documentElement.appendChild(host);
     }
+    // On a form page the forum's submit button sits bottom-right: keep the card out of its way.
+    const side = onFormPage ? "left" : "right";
+    host.style.cssText = `position:fixed;${side}:18px;bottom:18px;z-index:2147483647;`;
     root.replaceChildren();
     const close = el("button", { class: "x", type: "button", "aria-label": "Chiudi", text: "×", onclick: hide });
     const card = el("div", { class: "card" }, [el("div", { class: "head" }, [document.createTextNode("HYBRIS"), close]), ...children]);
@@ -347,37 +350,157 @@
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
-  /** Separate form fields ("Utente colpito", "Prove"...) when the forum has them. Returns how many were filled. */
-  function fillFields(form, sections) {
-    let filled = 0;
-    for (const label of form.querySelectorAll("label, dt")) {
-      const key = hybrisSectionKey(label.textContent || "");
-      const values = key && sections[key];
-      if (!values) continue;
-      const row = label.htmlFor ? document.getElementById(label.htmlFor) : null;
-      const control = row || (label.closest(".formRow, dl, .field, .form-group, div") || label.parentElement).querySelector("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([name='title']), textarea, select");
-      if (!control || control.dataset.hybrisFilled) continue;
-      if (control instanceof HTMLSelectElement) {
-        const want = hybrisNormalize(values[0] || "");
-        const opt = [...control.options].find((o) => hybrisNormalize(o.textContent || "") === want || hybrisNormalize(o.value) === want);
-        if (!opt) continue;
-        setValue(control, opt.value);
-      } else {
-        setValue(control, control instanceof HTMLTextAreaElement ? values.join("\n") : values.join(", "));
-      }
-      control.dataset.hybrisFilled = "1";
-      filled++;
+  /** Writes lines into a field: one per line in a textarea, matching option in a select. */
+  function writeControl(control, lines) {
+    if (control instanceof HTMLSelectElement) {
+      const want = hybrisNormalize(lines[0] || "");
+      const opt = [...control.options].find((o) => hybrisNormalize(o.textContent || "") === want || hybrisNormalize(o.value) === want);
+      if (opt) setValue(control, opt.value);
+      return Boolean(opt);
     }
-    return filled;
+    setValue(control, control instanceof HTMLTextAreaElement ? lines.join("\n") : lines.join(" "));
+    return true;
+  }
+
+  // ---------------------------------------------------------------- the forum's request form
+  // "Richiedi approvazione azione" is a form of separate fields: Utente colpito, Tipo di azione,
+  // Partecipanti all'azione, Link valutazione azione, Elenco dei motivi, Prove. They are found by
+  // their labels ("Link valutazione azione" is not ours and is never touched).
+
+  const CONTROL = "input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]), textarea, select";
+
+  function labelText(label) {
+    const inner = label.matches("label") ? label : label.querySelector("label");
+    return ((inner || label).textContent || "").trim();
+  }
+
+  function controlFor(label) {
+    const byFor = label.htmlFor ? document.getElementById(label.htmlFor) : null;
+    if (byFor && byFor.matches(CONTROL)) return byFor;
+    const row = label.closest(".formRow, dl, .field, .form-group") || label.parentElement;
+    return row ? row.querySelector(CONTROL) : null;
+  }
+
+  /** The request form's fields by section, or null when the page has no such form. */
+  function requestForm() {
+    const controls = {};
+    for (const label of document.querySelectorAll("form label, form dt")) {
+      const key = hybrisSectionKey(labelText(label));
+      if (!key || controls[key]) continue;
+      const c = controlFor(label);
+      if (c && c.name !== "title") controls[key] = c;
+    }
+    return controls.target && controls.motives ? { controls, title: document.querySelector("input[name='title']") } : null;
+  }
+
+  // Typing a player in "Utente colpito" brings in their free motives from HYBRIS: "Elenco dei motivi"
+  // and "Prove" are filled with the ticked ones. Motives already in another request never show up.
+  const picker = { nick: "", player: "", motives: [], chosen: new Set(), written: { motives: null, proofs: null }, timer: null };
+
+  function writeMotives(rf, force) {
+    const chosen = picker.motives.filter((m) => picker.chosen.has(m.id));
+    const plan = { motives: hybrisMotiveLines(chosen), proofs: hybrisProofLines(chosen) };
+    let blocked = false;
+    for (const key of ["motives", "proofs"]) {
+      const c = rf.controls[key];
+      if (!c) continue;
+      const current = c.value.trim();
+      // Never overwrite what the member wrote by hand, unless asked.
+      if (!force && current && current !== picker.written[key]) {
+        blocked = true;
+        continue;
+      }
+      writeControl(c, plan[key]);
+      picker.written[key] = c.value.trim();
+    }
+    return !blocked;
+  }
+
+  function renderPicker(rf, blocked = false) {
+    const rows = picker.motives.map((m) => {
+      const on = el("input", { type: "checkbox" });
+      on.checked = picker.chosen.has(m.id);
+      on.addEventListener("change", () => {
+        if (on.checked) picker.chosen.add(m.id);
+        else picker.chosen.delete(m.id);
+        renderPicker(rf, !writeMotives(rf, false));
+      });
+      const when = new Date(m.occurredAt).toLocaleDateString("it-IT", { day: "numeric", month: "numeric" });
+      return el("label", { class: "motive", style: "display:flex;gap:8px;align-items:flex-start;cursor:pointer;margin-top:6px" }, [
+        on,
+        el("span", {}, [
+          el("span", { class: "pill", style: "margin-right:6px", text: SEVERITIES[m.severity] || m.severity }),
+          document.createTextNode(m.title),
+          el("span", { class: "host", style: "display:block;margin-top:3px", text: `${m.code} · ${when}${m.takenBy ? ` · preso da ${m.takenBy}` : ""}` }),
+        ]),
+      ]);
+    });
+    const count = picker.chosen.size;
+    show([
+      el("div", { class: "title", text: `Motivi di ${picker.player} su HYBRIS` }),
+      el("div", { class: "muted", text: `${count} di ${picker.motives.length} inseriti in «Elenco dei motivi» e «Prove». Togli la spunta per escluderne uno.` }),
+      ...rows,
+      blocked
+        ? el("div", { class: "row" }, [
+            el("div", { class: "err", text: "Hai scritto a mano nei campi dei motivi: non li sovrascrivo." }),
+            el("div", { class: "actions" }, [el("button", { class: "act", type: "button", text: "Sostituisci con i motivi di HYBRIS", onclick: () => renderPicker(rf, !writeMotives(rf, true)) })]),
+          ])
+        : null,
+      rf.controls.proofs ? null : el("div", { class: "row muted", text: "Campo «Prove» non trovato: aggiungi i link a mano." }),
+    ]);
+  }
+
+  async function loadMotives(rf) {
+    const nick = rf.controls.target.value.trim().replace(/^@/, "");
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(nick) || nick.toLowerCase() === picker.nick.toLowerCase()) return;
+    picker.nick = nick;
+    const r = await send({ type: "playerMotives", nickname: nick });
+    if (rf.controls.target.value.trim().replace(/^@/, "").toLowerCase() !== nick.toLowerCase()) return; // still typing
+    if (!r.ok) return show([el("div", { class: "err", text: `HYBRIS non raggiungibile (${r.error}).` })]);
+    picker.player = r.data.player.nickname;
+    picker.motives = r.data.motives;
+    picker.chosen = new Set(picker.motives.map((m) => m.id));
+    if (picker.motives.length === 0) {
+      return show([el("div", { class: "title", text: picker.player }), el("div", { class: "muted", text: "Nessun motivo libero su HYBRIS per questo giocatore." })]);
+    }
+    renderPicker(rf, !writeMotives(rf, false));
+    // When the topic is published, it is added to HYBRIS on its own (see run()).
+    send({ type: "setPending", target: picker.player });
+  }
+
+  function watchTarget(rf) {
+    const input = rf.controls.target;
+    if (input.dataset.hybrisWatch) return;
+    input.dataset.hybrisWatch = "1";
+    const later = () => {
+      clearTimeout(picker.timer);
+      picker.timer = setTimeout(() => loadMotives(rf), 600);
+    };
+    input.addEventListener("input", later);
+    input.addEventListener("change", later);
+    if (input.value.trim()) later();
+  }
+
+  async function setupRequestForm(rf) {
+    watchTarget(rf);
+    // Requests prepared on HYBRIS can fill the whole form in one click.
+    const r = await send({ type: "drafts" });
+    if (r.ok && r.data.items.length && !picker.player) offerCompose({ request: rf }, r.data.items);
   }
 
   async function fill(c, d) {
-    setValue(c.title, d.title);
-    const sections = {};
-    for (const s of hybrisSections(d.text.split("\n"))) sections[s.key] = s.value;
-    const fields = fillFields(c.form, sections);
-    // A single message editor (the usual case): replace its content with the whole form text.
-    if (fields < 2) {
+    if (c.request) {
+      // The request form: every field from the prepared request.
+      const rf = c.request;
+      const sections = {};
+      for (const s of hybrisSections(d.text.split("\n"))) sections[s.key] = s.value;
+      if (rf.title) setValue(rf.title, d.title);
+      for (const [key, control] of Object.entries(rf.controls)) if (sections[key]) writeControl(control, sections[key]);
+      picker.nick = d.target; // the motives are already in: no need to load them again
+      picker.written = { motives: rf.controls.motives.value.trim(), proofs: rf.controls.proofs ? rf.controls.proofs.value.trim() : null };
+    } else {
+      setValue(c.title, d.title);
+      // A single message editor: replace its content with the whole form text.
       if (c.editor instanceof HTMLTextAreaElement) {
         setValue(c.editor, hybrisComposeBbcode(d.text));
       } else {
@@ -393,7 +516,15 @@
     ]);
   }
 
-  function offerCompose(c) {
+  function offerCompose(c, preloaded = null) {
+    if (preloaded) {
+      // Request form with prepared requests already known: offer them straight away.
+      return show([
+        el("div", { class: "title", text: preloaded.length === 1 ? "Richiesta preparata su HYBRIS" : `${preloaded.length} richieste preparate su HYBRIS` }),
+        el("div", { class: "muted", text: "Compila tutto il modulo con una di queste, oppure scrivi il nome in «Utente colpito» per usare i suoi motivi." }),
+        ...preloaded.map((d) => el("div", { class: "actions" }, [el("button", { class: "act", type: "button", text: `Compila con ${d.code} · ${d.target}`, onclick: () => fill(c, d) })])),
+      ]);
+    }
     const start = async (btn) => {
       btn.disabled = true;
       const r = await send({ type: "drafts" });
@@ -437,6 +568,29 @@
     ]);
   }
 
+  /** The topic was just sent with motives taken from HYBRIS: create the request with those same motives. */
+  async function autoImport(draft, detected, title) {
+    const status = detected || "DA_VALUTARE";
+    const r = await send({
+      type: "import",
+      payload: {
+        targetNickname: draft.target,
+        kind: draft.kind,
+        status,
+        title: title.slice(0, 200),
+        motives: draft.motives.map((m) => ({ title: m.title, severity: m.severity, videoUrl: m.videoUrl })),
+        candidates: draft.candidates,
+      },
+    });
+    if (!r.ok) {
+      proposeImport(draft, detected, title);
+      return;
+    }
+    const d = r.data;
+    const again = await send({ type: "lookup" });
+    if (again.ok && again.data.matched) return syncLinked(again.data, detected, title, d.created ? `Aggiunta su HYBRIS come ${d.code}, con i motivi che avevi scelto.` : `Già su HYBRIS come ${d.code}.`);
+  }
+
   // ---------------------------------------------------------------- main loop
 
   async function run() {
@@ -451,10 +605,13 @@
       if (cfg.configured) await decorateLists().catch(() => {});
       if (dismissed) return;
       const area = titleArea();
-      const compose = cfg.configured ? composeForm() : null;
-      const key = `${location.href}|${area ? area.text : ""}|${compose ? "compose" : ""}`;
+      const form = cfg.configured ? requestForm() : null;
+      const compose = cfg.configured && !form ? composeForm() : null;
+      const key = `${location.href}|${area ? area.text : ""}|${form ? "form" : compose ? "compose" : ""}`;
       if (key === lastKey) return;
       lastKey = key;
+      onFormPage = Boolean(form || compose);
+      if (form) return setupRequestForm(form);
       if (compose) return offerCompose(compose);
       if (!area) return;
       if (!cfg.configured) {
@@ -487,6 +644,11 @@
         const pick = hybrisPickDraft(drafts.data.items, draft.target, page.author, drafts.data.me);
         if (pick.auto) return linkTo(pick.auto, detected, area.title);
         if (pick.choices.length) return offerLink(pick.choices, draft, detected, area.title);
+      }
+      // A topic sent from the forum's form filled with HYBRIS motives: add it on its own.
+      const pending = await send({ type: "takePending", target: draft.target });
+      if (pending.ok && pending.data.match && draft.target && draft.motives.length > 0 && draft.motives.every((m) => /^https?:\/\//.test(m.videoUrl))) {
+        return autoImport(draft, detected, area.title);
       }
       proposeImport(draft, detected, area.title);
     } finally {

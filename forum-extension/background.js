@@ -95,6 +95,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     } else if (msg && msg.type === "link" && typeof msg.id === "string" && /^[a-z0-9]{1,64}$/i.test(msg.id)) {
       // The topic address comes from the tab, never from the message.
       sendResponse(await call("/integrations/forum/link", { method: "POST", body: JSON.stringify({ url: pageUrl, id: msg.id }) }));
+    } else if (msg && msg.type === "playerMotives" && typeof msg.nickname === "string" && /^[A-Za-z0-9_]{3,16}$/.test(msg.nickname)) {
+      sendResponse(await call(`/integrations/players/${encodeURIComponent(msg.nickname)}/motives`));
+    } else if (msg && msg.type === "setPending" && typeof msg.target === "string") {
+      // Remembers, for this browser session only, that a form was filled with this player's HYBRIS motives.
+      await chrome.storage.session.set({ pending: { target: msg.target.toLowerCase(), at: Date.now() } });
+      sendResponse({ ok: true });
+    } else if (msg && msg.type === "takePending") {
+      const { pending } = await chrome.storage.session.get("pending");
+      const match = Boolean(pending && pending.target === String(msg.target || "").toLowerCase() && Date.now() - pending.at < 2 * 3_600_000);
+      if (match) await chrome.storage.session.remove("pending");
+      sendResponse({ ok: true, data: { match } });
     } else if (msg && msg.type === "import") {
       const payload = importPayload(msg.payload, pageUrl);
       sendResponse(payload ? await call("/integrations/forum/import", { method: "POST", body: JSON.stringify(payload) }) : { ok: false, error: "bad_request" });

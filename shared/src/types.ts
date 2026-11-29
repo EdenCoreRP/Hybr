@@ -357,6 +357,12 @@ export type ForumLinkResult = { id: string; code: string; status: ActionStatus; 
 /** `me`: the member's Minecraft nickname, to recognise topics they opened themselves. */
 export type ForumDraftsResult = { me: string | null; items: ForumDraft[] };
 
+/** The free motives on a player (not in an active request), for filling the forum's request form. */
+export type PlayerMotivesResult = {
+  player: PlayerRef;
+  motives: Array<{ id: string; code: string; title: string; severity: MotiveSeverity; videoUrl: string; occurredAt: string; takenBy: string | null }>;
+};
+
 export type ForumSyncResult =
   | { matched: false }
   | { matched: true; code: string; changed: boolean; status: ActionStatus; reason?: "same_status" | "final_status" | "invalid_transition" };

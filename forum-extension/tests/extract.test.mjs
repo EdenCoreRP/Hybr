@@ -8,7 +8,7 @@ const ctx = { URL }; // the browser provides URL; the empty vm context does not
 vm.createContext(ctx);
 const dir = new URL("..", import.meta.url);
 for (const f of ["shared.js", "extract.js"]) vm.runInContext(readFileSync(new URL(f, dir), "utf8"), ctx);
-vm.runInContext("this.api = { hybrisBuildDraft, hybrisDetectStatus, HYBRIS_DEFAULTS, hybrisIsVideoUrl, hybrisThreadUrl, hybrisComposeHtml, hybrisComposeBbcode, hybrisPickDraft };", ctx);
+vm.runInContext("this.api = { hybrisBuildDraft, hybrisDetectStatus, HYBRIS_DEFAULTS, hybrisIsVideoUrl, hybrisThreadUrl, hybrisComposeHtml, hybrisComposeBbcode, hybrisPickDraft, hybrisSectionKey, hybrisMotiveLines, hybrisProofLines };", ctx);
 const { hybrisDetectStatus, HYBRIS_DEFAULTS, hybrisIsVideoUrl } = ctx.api;
 // Objects created inside the vm context have their own prototypes: compare plain copies.
 const hybrisBuildDraft = (page) => JSON.parse(JSON.stringify(ctx.api.hybrisBuildDraft(page)));
@@ -183,4 +183,29 @@ test("status keywords, final state first", () => {
   assert.equal(hybrisDetectStatus("Annullata (era: Approvata)", k), "ANNULLATA");
   assert.equal(hybrisDetectStatus("Richiedi approvazione azione", k), null);
   assert.equal(hybrisDetectStatus("Disapprovata", k), null);
+});
+
+// Labels of the forum's real "Richiedi approvazione azione" form.
+test("the real form's labels map to their sections; «Link valutazione azione» is left alone", () => {
+  const key = ctx.api.hybrisSectionKey;
+  assert.equal(key("Utente colpito *"), "target");
+  assert.equal(key("Tipo di azione *"), "kind");
+  assert.equal(key("Partecipanti all'azione"), "participants");
+  assert.equal(key("Link valutazione azione"), null);
+  assert.equal(key("Elenco dei motivi *"), "motives");
+  assert.equal(key("Prove"), "proofs");
+});
+
+test("HYBRIS motives become «Elenco dei motivi» and «Prove» lines that read back the same", () => {
+  const motives = [
+    { title: "Rapina con passamontagna", severity: "GRAVE", videoUrl: "https://youtu.be/aaa" },
+    { title: "Insulti in chat", severity: "LIEVE", videoUrl: "https://medal.tv/clips/bbb" },
+  ];
+  const lines = [...ctx.api.hybrisMotiveLines(motives)];
+  const proofs = [...ctx.api.hybrisProofLines(motives)];
+  assert.deepEqual(lines, ["1. Rapina con passamontagna (grave)", "2. Insulti in chat (lieve)"]);
+  assert.deepEqual(proofs, ["https://youtu.be/aaa", "https://medal.tv/clips/bbb"]);
+  assert.deepEqual([...ctx.api.hybrisMotiveLines([motives[0]])], ["Rapina con passamontagna (grave)"]);
+  const back = hybrisBuildDraft({ title: "Abbattimento contro ItzKehh", lines: ["Utente colpito:", "ItzKehh", "Elenco dei motivi:", ...lines, "Prove:", ...proofs], links: [] });
+  assert.deepEqual(back.motives.map((m) => [m.title, m.severity, m.videoUrl]), motives.map((m) => [m.title, m.severity, m.videoUrl]));
 });

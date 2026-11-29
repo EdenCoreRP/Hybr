@@ -181,6 +181,19 @@ function hybrisComposeBbcode(text) {
     .join("\n");
 }
 
+const HYBRIS_SEVERITY_WORD = { GRAVE: "grave", AGGRAVANTE: "aggravante", LIEVE: "lieve" };
+
+/** "Elenco dei motivi" lines for HYBRIS motives, in the layout the extension reads back ("1. Rapina (grave)"). */
+function hybrisMotiveLines(motives) {
+  const many = motives.length > 1;
+  return motives.map((m, i) => `${many ? `${i + 1}. ` : ""}${m.title} (${HYBRIS_SEVERITY_WORD[m.severity] || "lieve"})`);
+}
+
+/** "Prove" lines: each motive's video once, in the same order as the motives. */
+function hybrisProofLines(motives) {
+  return [...new Set(motives.map((m) => m.videoUrl))];
+}
+
 /**
  * Which prepared request a new topic belongs to. Linked on its own only when it is unambiguous:
  * exactly one of the member's prepared requests is on that player and the member opened the topic.

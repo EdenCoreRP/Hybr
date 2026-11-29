@@ -110,6 +110,19 @@ describe("forum extension: badges, prepared requests, automatic link", () => {
     expect((await request(getApp()).post("/integrations/forum/link").set(auth).send({ url, id: other.id })).status).toBe(409);
   });
 
+  it("a player's free motives, for the forum's request form (those in an active request are left out)", async () => {
+    const boss = await login(await createUser({ grade: "Vice Boss" }));
+    const k = await prepared(boss); // two motives, both now in an active request
+    const free = await mutate(boss, "post", "/database/motives").send({ targetNickname: k.target, title: "Minacce", severity: "AGGRAVANTE", videoUrl: "https://youtu.be/ccc", occurredAt: new Date(Date.now() - DAY).toISOString() });
+    expect(free.status).toBe(201);
+    const auth = await tokenFor(boss);
+    const r = await request(getApp()).get(`/integrations/players/${k.target}/motives`).set(auth);
+    expect(r.status).toBe(200);
+    expect(r.body.player.nickname).toBe(k.target);
+    expect(r.body.motives.map((m: { title: string; severity: string; videoUrl: string }) => [m.title, m.severity, m.videoUrl])).toEqual([["Minacce", "AGGRAVANTE", "https://youtu.be/ccc"]]);
+    expect((await request(getApp()).get("/integrations/players/no!/motives").set(auth)).status).toBe(400);
+  });
+
   it("nobody links someone else's request unless they manage requests", async () => {
     const owner = await login(await createUser({ grade: "Gestione" }));
     const k = await prepared(owner);

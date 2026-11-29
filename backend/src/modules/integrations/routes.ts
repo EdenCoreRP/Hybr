@@ -8,6 +8,7 @@ import {
   forumLookupQuerySchema,
   forumPost,
   forumSyncSchema,
+  nicknameSchema,
   type ForumDraft,
   type ForumDraftsResult,
   type ForumImportResult,
@@ -16,6 +17,7 @@ import {
   type ForumLookupResult,
   type ForumSyncResult,
   type IntegrationTokenItem,
+  type PlayerMotivesResult,
 } from "@hybris/shared";
 import { prisma } from "../../lib/db.js";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
@@ -157,6 +159,27 @@ integrationsRouter.get("/forum/drafts", requireIntegrationToken("forum.sync", "k
   });
   const mc = await prisma.minecraftAccount.findUnique({ where: { userId: actor.id }, select: { nickname: true } });
   const body: ForumDraftsResult = { me: mc?.nickname ?? null, items };
+  res.json(body);
+});
+
+/**
+ * The free motives on a player, for the forum's request form: typing the name in "Utente colpito"
+ * fills "Elenco dei motivi" and "Prove" with them.
+ */
+integrationsRouter.get("/players/:nickname/motives", requireIntegrationToken("forum.sync", "kills.write"), async (req, res) => {
+  const parsed = nicknameSchema.safeParse(req.params.nickname);
+  if (!parsed.success) throw badRequest("invalid_nickname");
+  const player = await resolvePlayer(parsed.data);
+  const rows = await prisma.motive.findMany({
+    where: { deletedAt: null, AND: [targetWhere(player.key, player.uuid)], usages: { none: { killRecord: ACTIVE_KILL } } },
+    orderBy: [{ occurredAt: "asc" }, { number: "asc" }],
+    take: 30,
+    select: { id: true, number: true, title: true, severity: true, videoUrl: true, occurredAt: true, takenBy: { select: { displayName: true } } },
+  });
+  const body: PlayerMotivesResult = {
+    player: { nickname: player.nickname, uuid: player.uuid },
+    motives: rows.map((m) => ({ id: m.id, code: motiveCode(m.number), title: m.title, severity: m.severity, videoUrl: m.videoUrl, occurredAt: m.occurredAt.toISOString(), takenBy: m.takenBy?.displayName ?? null })),
+  };
   res.json(body);
 });
 
