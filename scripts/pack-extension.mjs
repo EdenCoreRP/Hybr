@@ -1,5 +1,8 @@
 // Packs forum-extension/ into frontend/public/downloads/hybris-forum-extension.zip (stored, no
 // compression: the files are small and this needs no dependency). Runs in the frontend build.
+//
+// The portal address is pre-filled in the extension's options when known: HYBRIS_URL, or on Vercel the
+// project's production domain. Members then only paste their token.
 import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +10,17 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const src = join(root, "forum-extension");
 const out = join(root, "frontend", "public", "downloads", "hybris-forum-extension.zip");
+
+const rawUrl = process.env.HYBRIS_URL?.trim() || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
+const portal = rawUrl ? new URL(rawUrl).origin : null;
+if (portal && !portal.startsWith("https://")) throw new Error(`HYBRIS_URL must be https: ${portal}`);
+
+/** shared.js with the default portal address filled in. */
+function prefill(data) {
+  const text = data.toString("utf8");
+  if (!text.includes('baseUrl: "",')) throw new Error('forum-extension/shared.js: default `baseUrl: "",` not found');
+  return Buffer.from(text.replace('baseUrl: "",', `baseUrl: ${JSON.stringify(portal)},`));
+}
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -36,7 +50,8 @@ const centrals = [];
 let offset = 0;
 for (const file of walk(src).sort()) {
   const name = Buffer.from(`hybris-forum-extension/${relative(src, file).split(sep).join("/")}`, "utf8");
-  const data = readFileSync(file);
+  const raw = readFileSync(file);
+  const data = portal && relative(src, file) === "shared.js" ? prefill(raw) : raw;
   const crc = crc32(data);
   const local = Buffer.alloc(30);
   local.writeUInt32LE(0x04034b50, 0);
@@ -77,4 +92,4 @@ end.writeUInt32LE(offset, 16);
 
 mkdirSync(join(out, ".."), { recursive: true });
 writeFileSync(out, Buffer.concat([...locals, centralDir, end]));
-console.log(`packed ${centrals.length / 2} files -> ${relative(root, out)}`);
+console.log(`packed ${centrals.length / 2} files -> ${relative(root, out)}${portal ? ` (portale: ${portal})` : ""}`);
