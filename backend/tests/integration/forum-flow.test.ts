@@ -123,6 +123,28 @@ describe("forum extension: badges, prepared requests, automatic link", () => {
     expect((await request(getApp()).get("/integrations/players/no!/motives").set(auth)).status).toBe(400);
   });
 
+  it("records the staff's reply; its date becomes the deadline (end of that day in Italy)", async () => {
+    const boss = await login(await createUser({ grade: "Vice Boss" }));
+    const url = topic();
+    const k = await prepared(boss, { forumUrl: url });
+    const auth = await tokenFor(boss);
+    const text = "Salve @perro_sahur! Informiamo che l'abbattimento è stato approvato.\nAvete tempo fino al 04/12/2026 per effettuarlo.\nKill approvata unicamente su 24spxe!";
+    const decision = { url, outcome: "APPROVATA", author: "fablock_", role: "Moderatore", text, postedAt: "2026-11-27T17:52:00Z", postUrl: `${url}#post-4`, deadline: "2026-12-04" };
+
+    const r = await request(getApp()).post("/integrations/forum/decision").set(auth).send(decision);
+    expect(r.body).toMatchObject({ matched: true, changed: true, expiresAt: "2026-12-04T22:59:00.000Z" });
+    expect((await request(getApp()).post("/integrations/forum/decision").set(auth).send(decision)).body.changed).toBe(false);
+
+    const detail = await boss.agent.get(`/database/kills/${k.id}`);
+    expect(detail.body.decision).toEqual({ outcome: "APPROVATA", author: "fablock_", role: "Moderatore", text, postedAt: "2026-11-27T17:52:00.000Z", url: `${url}#post-4` });
+    expect(detail.body.expiresAt).toBe("2026-12-04T22:59:00.000Z");
+
+    // Summer time: 23:59 in Rome is 21:59 UTC.
+    const summer = await request(getApp()).post("/integrations/forum/decision").set(auth).send({ ...decision, text: `${text} (rinnovata)`, deadline: "2027-07-10" });
+    expect(summer.body.expiresAt).toBe("2027-07-10T21:59:00.000Z");
+    expect((await request(getApp()).post("/integrations/forum/decision").set(auth).send({ ...decision, url: topic() })).body.matched).toBe(false);
+  });
+
   it("nobody links someone else's request unless they manage requests", async () => {
     const owner = await login(await createUser({ grade: "Gestione" }));
     const k = await prepared(owner);

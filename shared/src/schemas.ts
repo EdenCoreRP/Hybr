@@ -333,3 +333,18 @@ export const forumLookupManySchema = z.object({ urls: z.array(httpUrlSchema).min
 
 /** Links a request prepared on HYBRIS to the forum topic the member just published. */
 export const forumLinkSchema = z.object({ url: httpUrlSchema, id: idSchema });
+
+/**
+ * The staff's reply on a request topic ("l'abbattimento è stato approvato… fino al 04/12/2026"),
+ * as read by the extension. `deadline` is the date in the message, as YYYY-MM-DD.
+ */
+export const forumDecisionSchema = z.object({
+  url: httpUrlSchema,
+  outcome: z.enum(["APPROVATA", "ANNULLATA"]),
+  author: z.string().trim().min(1).max(64),
+  role: z.string().trim().max(64).nullable().optional(),
+  text: z.string().trim().min(1).max(4000),
+  postedAt: z.coerce.date().nullable().optional(),
+  postUrl: httpUrlSchema.nullable().optional(),
+  deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+});

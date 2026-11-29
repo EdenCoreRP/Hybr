@@ -3,12 +3,14 @@ import {
   createTokenSchema,
   forumImportSchema,
   forumKey,
+  forumDecisionSchema,
   forumLinkSchema,
   forumLookupManySchema,
   forumLookupQuerySchema,
   forumPost,
   forumSyncSchema,
   nicknameSchema,
+  type ForumDecisionResult,
   type ForumDraft,
   type ForumDraftsResult,
   type ForumImportResult,
@@ -20,6 +22,7 @@ import {
   type PlayerMotivesResult,
 } from "@hybris/shared";
 import { prisma } from "../../lib/db.js";
+import { romeEndOfDay } from "../../lib/time.js";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
 import { idParam, iso, parseBody, parseQuery } from "../../lib/http.js";
 import { audit } from "../audit/service.js";
@@ -180,6 +183,54 @@ integrationsRouter.get("/players/:nickname/motives", requireIntegrationToken("fo
     player: { nickname: player.nickname, uuid: player.uuid },
     motives: rows.map((m) => ({ id: m.id, code: motiveCode(m.number), title: m.title, severity: m.severity, videoUrl: m.videoUrl, occurredAt: m.occurredAt.toISOString(), takenBy: m.takenBy?.displayName ?? null })),
   };
+  res.json(body);
+});
+
+/**
+ * The staff's reply on the topic (who approved or cancelled it, and their message), read by the
+ * extension. On an approval the date in the message ("fino al 04/12/2026") becomes the deadline.
+ */
+integrationsRouter.post("/forum/decision", requireIntegrationToken("forum.sync", "kills.write"), async (req, res) => {
+  const actor = req.integration!.actor;
+  const input = parseBody(forumDecisionSchema, req);
+  const k = await findByForumUrl(input.url);
+  if (!k) {
+    const body: ForumDecisionResult = { matched: false };
+    res.json(body);
+    return;
+  }
+  const current = await prisma.killRecord.findUniqueOrThrow({
+    where: { id: k.id },
+    select: { status: true, expiresAt: true, decisionOutcome: true, decisionAuthor: true, decisionText: true, decisionUrl: true },
+  });
+  const deadline = input.outcome === "APPROVATA" && input.deadline && current.status !== "ANNULLATA" ? romeEndOfDay(input.deadline) : null;
+  const newExpiry = deadline && current.expiresAt?.getTime() !== deadline.getTime() ? deadline : null;
+  const same =
+    current.decisionOutcome === input.outcome && current.decisionAuthor === input.author && current.decisionText === input.text && (current.decisionUrl ?? null) === (input.postUrl ?? null);
+  if (same && !newExpiry) {
+    const body: ForumDecisionResult = { matched: true, code: killCode(k.number), changed: false, expiresAt: iso(current.expiresAt) };
+    res.json(body);
+    return;
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.killRecord.update({
+      where: { id: k.id },
+      data: {
+        decisionOutcome: input.outcome,
+        decisionAuthor: input.author,
+        decisionRole: input.role ?? null,
+        decisionText: input.text,
+        decisionAt: input.postedAt ?? null,
+        decisionUrl: input.postUrl ?? null,
+        ...(newExpiry ? { expiresAt: newExpiry } : {}),
+      },
+    });
+    await audit(
+      { action: "kill.decision_recorded", actorId: actor.id, targetType: "kill", targetId: k.id, meta: { code: killCode(k.number), by: input.author, outcome: input.outcome, deadline: input.deadline ?? null }, req },
+      tx,
+    );
+  });
+  const body: ForumDecisionResult = { matched: true, code: killCode(k.number), changed: true, expiresAt: iso(newExpiry ?? current.expiresAt) };
   res.json(body);
 });
 

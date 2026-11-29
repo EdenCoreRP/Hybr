@@ -106,6 +106,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       const match = Boolean(pending && pending.target === String(msg.target || "").toLowerCase() && Date.now() - pending.at < 2 * 3_600_000);
       if (match) await chrome.storage.session.remove("pending");
       sendResponse({ ok: true, data: { match } });
+    } else if (msg && msg.type === "decision" && msg.decision && typeof msg.decision === "object") {
+      // The staff's reply read on this topic; the topic address comes from the tab.
+      const d = msg.decision;
+      const str = (v, max) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+      const body = {
+        url: pageUrl,
+        outcome: d.outcome === "ANNULLATA" ? "ANNULLATA" : "APPROVATA",
+        author: str(d.author, 64),
+        role: str(d.role, 64),
+        text: str(d.text, 4000),
+        postedAt: str(d.postedAt, 40),
+        postUrl: typeof d.postUrl === "string" && isForumUrl(d.postUrl) ? d.postUrl.slice(0, 500) : null,
+        deadline: typeof d.deadline === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.deadline) ? d.deadline : null,
+      };
+      sendResponse(body.author && body.text ? await call("/integrations/forum/decision", { method: "POST", body: JSON.stringify(body) }) : { ok: false, error: "bad_request" });
     } else if (msg && msg.type === "import") {
       const payload = importPayload(msg.payload, pageUrl);
       sendResponse(payload ? await call("/integrations/forum/import", { method: "POST", body: JSON.stringify(payload) }) : { ok: false, error: "bad_request" });

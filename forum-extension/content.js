@@ -251,8 +251,10 @@
         show([el("div", { class: "title", text: `${d.code} già presente` }), el("div", { class: "row" }, [statusPill(d.status)]), el("div", { class: "row" }, [openLink(`/database/abbattimenti/${d.id}`, "Apri su HYBRIS")])]);
         return;
       }
+      const decided = await sendDecision();
       show([
         el("div", { class: "title", text: `${d.code} aggiunta` }),
+        decided ? el("div", { class: "row muted", text: decided }) : null,
         el("div", { class: "row" }, [document.createTextNode(`${nick} · ${d.motives} motivi · `), statusPill(d.status)]),
         d.participants.length ? el("div", { class: "row muted", text: `Membri collegati: ${d.participants.join(", ")}` }) : null,
         el("div", { class: "row" }, [openLink(`/database/abbattimenti/${d.id}`, "Apri su HYBRIS")]),
@@ -555,6 +557,7 @@
   async function linkTo(d, detected, title) {
     const l = await send({ type: "link", id: d.id });
     if (!l.ok) return show([el("div", { class: "err", text: `Collegamento non riuscito (${l.error}).` })]);
+    await sendDecision();
     const again = await send({ type: "lookup" });
     if (again.ok && again.data.matched) return syncLinked(again.data, detected, title, `Collegato a ${l.data.code}, preparata su HYBRIS.`);
   }
@@ -566,6 +569,32 @@
       ...choices.map((d) => el("div", { class: "actions" }, [el("button", { class: "act", type: "button", text: `Collega a ${d.code}`, onclick: (e) => ((e.target.disabled = true), linkTo(d, detected, title)) })])),
       el("div", { class: "actions" }, [el("button", { class: "ghost", type: "button", text: "No, è una richiesta nuova", onclick: () => proposeImport(draft, detected, title) })]),
     ]);
+  }
+
+  // ---------------------------------------------------------------- the staff's decision
+  // The replies under the request form: the staff's approval or cancellation (who, role, message,
+  // date, link to the post) goes to HYBRIS, and the date in it ("fino al 04/12/2026") becomes the deadline.
+
+  function readReplies() {
+    const posts = [...document.querySelectorAll("article[data-author]")].filter((p) => !p.parentElement || !p.parentElement.closest("article[data-author]"));
+    return posts.slice(1).map((p) => {
+      const role = p.querySelector(".message-userTitle, .userTitle, .userBanner, [class*='userTitle'], [class*='userBanner'], [itemprop='jobTitle']");
+      const time = p.querySelector("time[data-timestamp], time[datetime]");
+      const ts = time && Number(time.getAttribute("data-timestamp"));
+      const iso = ts ? new Date(ts * 1000).toISOString() : time && !Number.isNaN(Date.parse(time.getAttribute("datetime"))) ? new Date(time.getAttribute("datetime")).toISOString() : null;
+      const body = p.querySelector(".bbWrapper") || p.querySelector(".message-body") || p;
+      const id = p.getAttribute("data-content") || (p.id || "").replace(/^js-/, "");
+      return { author: p.getAttribute("data-author") || "", role: role ? (role.textContent || "").trim() : "", text: body.innerText || "", postedAt: iso, postUrl: id ? `${location.origin}${location.pathname}#${id}` : null };
+    });
+  }
+
+  /** Sends the staff's decision, if the topic has one. Returns a note for the card when HYBRIS saved something new. */
+  async function sendDecision() {
+    const d = hybrisDecision(readReplies());
+    if (!d) return "";
+    const r = await send({ type: "decision", decision: d });
+    if (!r.ok || !r.data.matched || !r.data.changed) return "";
+    return `${d.outcome === "APPROVATA" ? "Approvata" : "Annullata"} da ${d.author} sul forum: messaggio salvato su HYBRIS.`;
   }
 
   /** The topic was just sent with motives taken from HYBRIS: create the request with those same motives. */
@@ -587,6 +616,7 @@
       return;
     }
     const d = r.data;
+    await sendDecision();
     const again = await send({ type: "lookup" });
     if (again.ok && again.data.matched) return syncLinked(again.data, detected, title, d.created ? `Aggiunta su HYBRIS come ${d.code}, con i motivi che avevi scelto.` : `Già su HYBRIS come ${d.code}.`);
   }
@@ -636,7 +666,12 @@
         if (looksLikeRequest) show([el("div", { class: "err", text: `Connessione a HYBRIS non riuscita (${r.error}). Controlla le opzioni dell'estensione.` })]);
         return;
       }
-      if (r.data.matched) return syncLinked(r.data, detected, area.title);
+      if (r.data.matched) {
+        // The staff's reply first: its date becomes the deadline before the status is aligned.
+        const note = await sendDecision();
+        const fresh = note ? await send({ type: "lookup" }) : null;
+        return syncLinked(fresh && fresh.ok && fresh.data.matched ? fresh.data : r.data, detected, area.title, note);
+      }
       if (!looksLikeRequest) return;
       // A topic published from a request prepared on HYBRIS: link it instead of importing a copy.
       const drafts = await send({ type: "drafts" });

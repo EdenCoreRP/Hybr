@@ -276,8 +276,12 @@ export type KillRecordSummary = {
   expiresAt: string | null;
 };
 
+/** The staff's decision message on the forum topic. */
+export type KillDecision = { outcome: "APPROVATA" | "ANNULLATA"; author: string; role: string | null; text: string; postedAt: string | null; url: string | null };
+
 export type KillRecordDetail = KillRecordSummary & {
   forumUrl: string | null;
+  decision: KillDecision | null;
   /** Topic title and text in the forum's form layout, while the request is not on the forum yet. */
   forumPost: { title: string; text: string } | null;
   motives: MotiveItem[];
@@ -353,6 +357,8 @@ export type ForumLookupManyResult = {
 export type ForumDraft = { id: string; code: string; target: string; kind: ActionKind; status: ActionStatus; title: string; text: string; link: string };
 
 export type ForumLinkResult = { id: string; code: string; status: ActionStatus; link: string };
+
+export type ForumDecisionResult = { matched: false } | { matched: true; code: string; changed: boolean; expiresAt: string | null };
 
 /** `me`: the member's Minecraft nickname, to recognise topics they opened themselves. */
 export type ForumDraftsResult = { me: string | null; items: ForumDraft[] };

@@ -440,6 +440,13 @@ model KillRecord {
   executedAt     DateTime?
   /// Deadline while in esecuzione: set when the request enters that status (setting kills.executionDays).
   expiresAt      DateTime?
+  /// The staff's reply on the forum topic (read by the extension): who decided, what, and their message.
+  decisionOutcome ActionStatus?
+  decisionAuthor  String?       @db.VarChar(64)
+  decisionRole    String?       @db.VarChar(64)
+  decisionText    String?
+  decisionAt      DateTime?
+  decisionUrl     String?
   createdById    String?
   updatedById    String?
   createdAt      DateTime     @default(now())

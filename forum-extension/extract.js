@@ -181,6 +181,54 @@ function hybrisComposeBbcode(text) {
     .join("\n");
 }
 
+// ---------------------------------------------------------------- the staff's decision on a topic
+
+const HYBRIS_STAFF_RE = /moderat|admin|amministrat|staff|gestor|responsabil|supporter|helper|fondat|founder|owner|direzion|manager/i;
+// Whole statements, not single words: an approval often warns that it "could be annullata" later.
+const HYBRIS_CANCEL_RE =
+  /\b(?:e|e'|viene|risulta)\s+(?:stat[oa]\s+)?(?:annullat|rifiutat|respint|negat|bocciat)|\bnon\s+(?:e\s+stat[oa]\s+|viene\s+)?(?:approvat|accettat|autorizzat)|\b(?:richiesta|abbattimento|rapimento|azione|kill)\s+(?:e\s+stat[oa]\s+)?(?:annullat|rifiutat|respint|negat|bocciat)/;
+const HYBRIS_APPROVE_RE = /\b(?:e|e'|viene|risulta)\s+(?:stat[oa]\s+)?(?:approvat|accettat|autorizzat)|\b(?:richiesta|abbattimento|rapimento|azione|kill)\s+(?:e\s+stat[oa]\s+)?(?:approvat|accettat|autorizzat)/;
+
+/** "Avete tempo fino al 04/12/2026" -> "2026-12-04"; without a year, the one of the post. */
+function hybrisDeadline(text, postedAt) {
+  const m = /(?:fino\s+al(?:le)?|entro\s+(?:il\s+|le\s+)?|scadenza\s*:?\s*|valid[ao]\s+fino\s+al)\s*(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?/i.exec(String(text));
+  if (!m) return null;
+  const day = Number(m[1]);
+  const month = Number(m[2]);
+  const posted = postedAt ? new Date(postedAt) : new Date();
+  let year = m[3] ? Number(m[3]) : posted.getFullYear();
+  if (year < 100) year += 2000;
+  // "fino al 03/01" written in December means next January.
+  if (!m[3] && month < posted.getMonth() + 1 - 6) year += 1;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+/**
+ * The staff's decision among a topic's replies (the request form itself excluded): the latest reply
+ * by someone with a staff role that approves or cancels the request. Null when there is none yet.
+ * @param {Array<{ author: string, role: string, text: string, postedAt: string|null, postUrl: string|null }>} replies
+ */
+function hybrisDecision(replies) {
+  for (let i = replies.length - 1; i >= 0; i--) {
+    const r = replies[i];
+    if (!r.author || !HYBRIS_STAFF_RE.test(r.role || "")) continue;
+    const t = hybrisNormalize(r.text);
+    const outcome = HYBRIS_CANCEL_RE.test(t) ? "ANNULLATA" : HYBRIS_APPROVE_RE.test(t) ? "APPROVATA" : null;
+    if (!outcome) continue;
+    return {
+      outcome,
+      author: r.author.slice(0, 64),
+      role: (r.role || "").trim().slice(0, 64) || null,
+      text: String(r.text).trim().slice(0, 4000),
+      postedAt: r.postedAt || null,
+      postUrl: r.postUrl || null,
+      deadline: outcome === "APPROVATA" ? hybrisDeadline(r.text, r.postedAt) : null,
+    };
+  }
+  return null;
+}
+
 const HYBRIS_SEVERITY_WORD = { GRAVE: "grave", AGGRAVANTE: "aggravante", LIEVE: "lieve" };
 
 /** "Elenco dei motivi" lines for HYBRIS motives, in the layout the extension reads back ("1. Rapina (grave)"). */

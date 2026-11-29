@@ -254,6 +254,12 @@ killsRouter.get("/:id", requirePermission("database.read"), async (req, res) => 
       participants: { select: { user: { select: { ...personSelect, minecraft: { select: { nickname: true } } } } } },
       forumUrl: true,
       executedAt: true,
+      decisionOutcome: true,
+      decisionAuthor: true,
+      decisionRole: true,
+      decisionText: true,
+      decisionAt: true,
+      decisionUrl: true,
       motives: { select: { motive: { select: motiveSelect } } },
       statusChanges: { orderBy: { createdAt: "asc" }, select: { id: true, fromStatus: true, toStatus: true, note: true, createdAt: true, actor: { select: personSelect } } },
     },
@@ -266,6 +272,10 @@ killsRouter.get("/:id", requirePermission("database.read"), async (req, res) => 
   const body: KillRecordDetail = {
     ...toSummary({ ...r, motives: motives.map((m) => ({ motive: { severity: m.severity } })) }),
     forumUrl: r.forumUrl,
+    decision:
+      (r.decisionOutcome === "APPROVATA" || r.decisionOutcome === "ANNULLATA") && r.decisionAuthor && r.decisionText
+        ? { outcome: r.decisionOutcome, author: r.decisionAuthor, role: r.decisionRole, text: r.decisionText, postedAt: iso(r.decisionAt), url: r.decisionUrl }
+        : null,
     // Not on the forum yet: the topic, ready to paste, with "Io" for whoever is looking at it.
     forumPost:
       !r.forumUrl && (r.status === "DA_VALUTARE" || r.status === "IN_ESECUZIONE")

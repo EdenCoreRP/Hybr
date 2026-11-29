@@ -42,6 +42,7 @@ export type AuditAction =
   | "kill.updated"
   | "kill.status_changed"
   | "kill.forum_linked"
+  | "kill.decision_recorded"
   | "kill.expiring_notified"
   | "kill.deleted"
   | "folder.created"

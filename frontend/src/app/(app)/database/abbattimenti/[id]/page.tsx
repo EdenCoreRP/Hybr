@@ -93,6 +93,34 @@ export default async function KillDetailPage({ params }: { params: Promise<{ id:
         </div>
       </section>
 
+      {k.decision && (
+        <section className="glass mt-4 animate-rise overflow-hidden">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-white/[0.02] px-5 py-3">
+            <MessagesSquare className="h-4 w-4 text-blood-bright" />
+            <span className="text-[11px] font-black uppercase tracking-[0.14em] text-bone/60">Decisione dello staff</span>
+            <StatusPill status={k.decision.outcome} size="sm" />
+            {k.decision.url && (
+              <a href={k.decision.url} target="_blank" rel="noopener noreferrer nofollow" className="ml-auto inline-flex items-center gap-1 text-[12px] font-semibold text-bone/50 transition-colors hover:text-bone">
+                Vedi sul forum <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+          </div>
+          <div className="flex gap-4 px-5 py-4">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-[12px] border border-line bg-white/[0.05] text-[15px] font-black uppercase text-bone/70" aria-hidden="true">
+              {k.decision.author.replace(/[^A-Za-z0-9]/g, "").slice(0, 2) || "?"}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className="text-[14.5px] font-black">{k.decision.author}</span>
+                {k.decision.role && <span className="rounded-full border border-[#3fb950]/40 bg-[#3fb950]/10 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.08em] text-[#7ee2a0]">{k.decision.role}</span>}
+                {k.decision.postedAt && <span className="text-[12px] text-bone/40">{formatDateTime(k.decision.postedAt)}</span>}
+              </p>
+              <p className="mt-2 whitespace-pre-line break-words text-[13.5px] leading-relaxed text-bone/80">{k.decision.text}</p>
+            </div>
+          </div>
+        </section>
+      )}
+
       {k.forumPost && (
         <Section title="Pubblica sul forum" className="mt-6" bodyClassName="px-5 pb-5">
           <p className="max-w-3xl text-[13px] leading-relaxed text-bone/55">

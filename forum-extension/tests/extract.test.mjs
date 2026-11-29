@@ -8,7 +8,7 @@ const ctx = { URL }; // the browser provides URL; the empty vm context does not
 vm.createContext(ctx);
 const dir = new URL("..", import.meta.url);
 for (const f of ["shared.js", "extract.js"]) vm.runInContext(readFileSync(new URL(f, dir), "utf8"), ctx);
-vm.runInContext("this.api = { hybrisBuildDraft, hybrisDetectStatus, HYBRIS_DEFAULTS, hybrisIsVideoUrl, hybrisThreadUrl, hybrisComposeHtml, hybrisComposeBbcode, hybrisPickDraft, hybrisSectionKey, hybrisMotiveLines, hybrisProofLines };", ctx);
+vm.runInContext("this.api = { hybrisBuildDraft, hybrisDetectStatus, HYBRIS_DEFAULTS, hybrisIsVideoUrl, hybrisThreadUrl, hybrisComposeHtml, hybrisComposeBbcode, hybrisPickDraft, hybrisSectionKey, hybrisMotiveLines, hybrisProofLines, hybrisDecision };", ctx);
 const { hybrisDetectStatus, HYBRIS_DEFAULTS, hybrisIsVideoUrl } = ctx.api;
 // Objects created inside the vm context have their own prototypes: compare plain copies.
 const hybrisBuildDraft = (page) => JSON.parse(JSON.stringify(ctx.api.hybrisBuildDraft(page)));
@@ -208,4 +208,31 @@ test("HYBRIS motives become «Elenco dei motivi» and «Prove» lines that read 
   assert.deepEqual([...ctx.api.hybrisMotiveLines([motives[0]])], ["Rapina con passamontagna (grave)"]);
   const back = hybrisBuildDraft({ title: "Abbattimento contro ItzKehh", lines: ["Utente colpito:", "ItzKehh", "Elenco dei motivi:", ...lines, "Prove:", ...proofs], links: [] });
   assert.deepEqual(back.motives.map((m) => [m.title, m.severity, m.videoUrl]), motives.map((m) => [m.title, m.severity, m.videoUrl]));
+});
+
+// The moderator's reply from a real topic.
+const APPROVED = "Salve @perro_sahur! Informiamo che l'abbattimento è stato approvato.\nAvete tempo fino al 04/12/2026 per effettuarlo, ricordo di non comunicare tramite alcun tipo di piattaforma tale approvazione in quanto potrebbe giungere all'utente colpito e venire annullata in base al regolamento vigente (1.5).\nKill approvata unicamente su 24spxe!\nDopo aver effettuato l'abbattimento sarà vostra premura pubblicare in questa discussione la clip integrale compresa di audio.";
+
+test("the staff's approval: author, role, deadline; its warning about annulment is not a cancellation", () => {
+  const d = JSON.parse(JSON.stringify(ctx.api.hybrisDecision([
+    { author: "nadiiw", role: "Cittadino", text: "Grazie, attendo la valutazione", postedAt: null, postUrl: null },
+    { author: "fablock_", role: "Moderatore", text: APPROVED, postedAt: "2026-11-27T17:52:00.000Z", postUrl: "https://zeroroleplay.it/forum/threads/x.1/#post-4" },
+    { author: "perro_sahur", role: "Cittadino", text: "Grazie mille, procediamo", postedAt: null, postUrl: null },
+  ])));
+  assert.equal(d.outcome, "APPROVATA");
+  assert.equal(d.author, "fablock_");
+  assert.equal(d.role, "Moderatore");
+  assert.equal(d.deadline, "2026-12-04");
+  assert.equal(d.postUrl, "https://zeroroleplay.it/forum/threads/x.1/#post-4");
+  assert.ok(d.text.startsWith("Salve @perro_sahur!"));
+});
+
+test("cancellations are recognised; members' comments and undecided staff replies are not decisions", () => {
+  const one = (text, role = "Moderatore") => JSON.parse(JSON.stringify(ctx.api.hybrisDecision([{ author: "mod", role, text, postedAt: null, postUrl: null }])));
+  assert.equal(one("La richiesta è stata rifiutata: motivi insufficienti.").outcome, "ANNULLATA");
+  assert.equal(one("L'abbattimento è stato annullato in quanto comunicato in game.").outcome, "ANNULLATA");
+  assert.equal(one("Richiesta non approvata, manca la clip.").outcome, "ANNULLATA");
+  assert.equal(one("Kill approvata unicamente su Mario.").outcome, "APPROVATA");
+  assert.equal(one("Abbiamo preso in carico la richiesta."), null);
+  assert.equal(one("L'abbattimento è stato approvato.", "Cittadino"), null);
 });
