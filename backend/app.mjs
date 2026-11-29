@@ -1,4 +1,4 @@
-// Vercel entrypoint for the Express backend (Vercel looks for app.js in the service root before src/).
-// It serves the build output compiled by `npm run build` (dist/), sitting next to this package.json so
-// Node loads it as ES modules. Local development and tests use src/ directly.
+// Vercel entrypoint for the Express backend (set as "entrypoint" in vercel.json). Vercel bundles it into
+// one file; the .mjs extension makes Node run that bundle as an ES module (a .js bundle ran as CommonJS
+// and crashed on `import`). It serves the tsc build in dist/. Local development and tests use src/.
 export { default } from "./dist/app.js";
