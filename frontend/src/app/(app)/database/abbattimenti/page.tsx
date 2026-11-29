@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight, Crosshair, Plus } from "lucide-react";
 import type { ActionStatus, KillRecordSummary, Paginated } from "@hybris/shared";
-import { KindLabel, SeverityCounter, StatusPill } from "@/components/database/badges";
+import { ExpiryPill, KindLabel, SeverityCounter, StatusPill } from "@/components/database/badges";
 import { SkinHead } from "@/components/minecraft/SkinHead";
 import { SkinModel } from "@/components/minecraft/SkinModel";
 import { buttonClass } from "@/components/ui/Button";
@@ -105,7 +105,10 @@ export default async function KillsPage({ searchParams }: { searchParams: SP }) 
                     {k.participants.length > 4 && <span className="grid h-[30px] w-[30px] place-items-center rounded-full bg-white/10 text-[10.5px] font-bold ring-2 ring-[#111]">+{k.participants.length - 4}</span>}
                   </div>
                 )}
-                <StatusPill status={k.status} />
+                <span className="flex flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
+                  <ExpiryPill status={k.status} expiresAt={k.expiresAt} size="sm" />
+                  <StatusPill status={k.status} />
+                </span>
                 <ChevronRight className="hidden h-4 w-4 text-bone/25 transition-colors group-hover:text-bone/60 sm:block" />
               </Link>
             </li>

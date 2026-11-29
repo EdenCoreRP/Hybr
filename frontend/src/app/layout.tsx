@@ -8,7 +8,7 @@ const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains", 
 
 export const metadata: Metadata = {
   title: { default: "HYBRIS", template: "%s · HYBRIS" },
-  description: "Portale riservato.",
+  description: "HYBRIS",
   robots: { index: false, follow: false },
 };
 

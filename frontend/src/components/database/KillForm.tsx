@@ -43,6 +43,12 @@ export function KillForm({ members, initial }: { members: MemberOption[]; initia
   const [kind, setKind] = useState<ActionKind>(initial?.kind ?? "ABBATTIMENTO");
   const [participants, setParticipants] = useState<string[]>(initial?.participants.map((p) => p.id) ?? []);
   const [forumUrl, setForumUrl] = useState(initial?.forumUrl ?? "");
+  // <input type="datetime-local"> works in local time without seconds: "2026-12-04T00:34".
+  const [expiry, setExpiry] = useState(() => {
+    if (!initial?.expiresAt) return "";
+    const d = new Date(initial.expiresAt);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  });
   const [selected, setSelected] = useState<string[]>(initial?.motives.map((m) => m.id) ?? []);
   const [motives, setMotives] = useState<MotiveItem[] | null>(null);
   const [motiveModal, setMotiveModal] = useState(false);
@@ -105,6 +111,7 @@ export function KillForm({ members, initial }: { members: MemberOption[]; initia
       motiveIds: selected,
       participantIds: participants,
       forumUrl: forumUrl.trim() || null,
+      ...(initial?.status === "IN_ESECUZIONE" && expiry ? { expiresAt: new Date(expiry).toISOString() } : {}),
     };
     try {
       if (initial) {
@@ -271,6 +278,11 @@ export function KillForm({ members, initial }: { members: MemberOption[]; initia
             <Field label="Link al topic sul forum" htmlFor="k-forum" hint="Se la richiesta è già stata pubblicata sul forum." error={forumValid ? null : "Link non valido"}>
               <Input id="k-forum" icon={<Link2 />} value={forumUrl} onChange={(e) => setForumUrl(e.target.value)} placeholder="https://" inputMode="url" maxLength={500} />
             </Field>
+            {initial?.status === "IN_ESECUZIONE" && (
+              <Field label="Valida fino al" htmlFor="k-expiry" hint="Calcolata in automatico quando la richiesta va in esecuzione; cambiala solo se il forum indica un'altra data.">
+                <Input id="k-expiry" type="datetime-local" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+              </Field>
+            )}
           </div>
         </section>
       </div>

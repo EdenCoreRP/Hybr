@@ -86,6 +86,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     } else if (msg && msg.type === "sync" && STATUSES.has(msg.status)) {
       const title = typeof msg.title === "string" ? msg.title.slice(0, 200) : undefined;
       sendResponse(await call("/integrations/forum/sync", { method: "POST", body: JSON.stringify({ url: pageUrl, status: msg.status, title }) }));
+    } else if (msg && msg.type === "lookupMany" && Array.isArray(msg.urls)) {
+      // Badges on list pages: only forum topic addresses are ever sent, and only to HYBRIS.
+      const urls = [...new Set(msg.urls.filter((u) => typeof u === "string" && isForumUrl(u)))].slice(0, 100);
+      sendResponse(urls.length ? await call("/integrations/forum/lookup-many", { method: "POST", body: JSON.stringify({ urls }) }) : { ok: true, data: { items: [] } });
+    } else if (msg && msg.type === "drafts") {
+      sendResponse(await call("/integrations/forum/drafts"));
+    } else if (msg && msg.type === "link" && typeof msg.id === "string" && /^[a-z0-9]{1,64}$/i.test(msg.id)) {
+      // The topic address comes from the tab, never from the message.
+      sendResponse(await call("/integrations/forum/link", { method: "POST", body: JSON.stringify({ url: pageUrl, id: msg.id }) }));
     } else if (msg && msg.type === "import") {
       const payload = importPayload(msg.payload, pageUrl);
       sendResponse(payload ? await call("/integrations/forum/import", { method: "POST", body: JSON.stringify(payload) }) : { ok: false, error: "bad_request" });

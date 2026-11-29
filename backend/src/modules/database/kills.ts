@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import {
   forumKey,
+  forumPost,
   killRecordInputSchema,
   killRecordListQuerySchema,
   killStatusChangeSchema,
@@ -18,6 +19,7 @@ import type { Actor } from "../auth/context.js";
 import { resolvePlayer, type ResolvedPlayer } from "../minecraft/players.js";
 import { notifyUsers } from "../notifications/service.js";
 import { getActor, has, requirePermission, usersWithPermission } from "../rbac/service.js";
+import { getSetting } from "../settings/service.js";
 import { activeUsage, canEditOwned, countSeverity, killCode, motiveSelect, personSelect, targetWhere, toMotive, toPerson } from "./common.js";
 
 export const killsRouter = Router();
@@ -46,11 +48,18 @@ const summarySelect = {
   targetUuid: true,
   createdAt: true,
   updatedAt: true,
+  expiresAt: true,
   createdById: true,
   createdBy: { select: personSelect },
   participants: { select: { user: { select: personSelect } } },
   motives: { select: { motive: { select: { severity: true } } } },
 } as const;
+
+/** When a request entering "in esecuzione" now stops being valid (setting kills.executionDays). */
+export async function executionDeadline(from = new Date()): Promise<Date> {
+  const days = await getSetting("kills.executionDays");
+  return new Date(from.getTime() + days * 86_400_000);
+}
 
 type SummaryRow = Prisma.KillRecordGetPayload<{ select: typeof summarySelect }>;
 
@@ -68,6 +77,7 @@ function toSummary(r: SummaryRow): KillRecordSummary {
     createdBy: toPerson(r.createdBy),
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),
+    expiresAt: iso(r.expiresAt),
   };
 }
 
@@ -122,8 +132,11 @@ export async function createKillRecord(
     motiveIds: string[];
     forumUrl: string | null;
     source: "portal" | "forum";
+    /** Only used in esecuzione; defaults to the configured number of days from now. */
+    expiresAt?: Date | null;
   },
 ) {
+  const expiresAt = opts.status === "IN_ESECUZIONE" ? (opts.expiresAt ?? (await executionDeadline())) : null;
   const rec = await tx.killRecord.create({
     data: {
       kind: opts.kind,
@@ -134,6 +147,7 @@ export async function createKillRecord(
       forumUrl: opts.forumUrl,
       forumKey: opts.forumUrl ? forumKey(opts.forumUrl) : null,
       executedAt: opts.status === "APPROVATA" ? new Date() : null,
+      expiresAt,
       createdById: opts.actorId,
       updatedById: opts.actorId,
       participants: { create: opts.participantIds.map((userId) => ({ userId })) },
@@ -161,6 +175,34 @@ export async function createKillRecord(
     { kind: "DATABASE", title: `Nuova richiesta ${code}: ${opts.player.nickname}`, body: `${opts.motiveIds.length} motivi · ${STATUS_LABEL[opts.status].toLowerCase()}`, link: `/database/abbattimenti/${rec.id}` },
   );
   return { id: rec.id, code };
+}
+
+/**
+ * Daily: tells the author and the participants of each request in esecuzione that expires within the
+ * next 24 hours. Each request is announced once (an audit entry marks it), so reruns are harmless.
+ */
+export async function notifyExpiringKills(now = new Date()): Promise<number> {
+  const soon = await prisma.killRecord.findMany({
+    where: { deletedAt: null, status: "IN_ESECUZIONE", expiresAt: { gt: now, lte: new Date(now.getTime() + 86_400_000) } },
+    select: { id: true, number: true, targetNickname: true, expiresAt: true, createdById: true, participants: { select: { userId: true } } },
+  });
+  let sent = 0;
+  for (const k of soon) {
+    const done = await prisma.auditLog.count({ where: { action: "kill.expiring_notified", targetType: "kill", targetId: k.id } });
+    if (done > 0) continue;
+    const code = killCode(k.number);
+    await prisma.$transaction(async (tx) => {
+      await notifyDatabaseReaders(tx, [...(k.createdById ? [k.createdById] : []), ...k.participants.map((p) => p.userId)], {
+        kind: "DATABASE",
+        title: `${code} scade entro 24 ore`,
+        body: `${k.targetNickname} · valida fino al ${k.expiresAt!.toLocaleDateString("it-IT", { day: "numeric", month: "numeric", timeZone: "Europe/Rome" })}`,
+        link: `/database/abbattimenti/${k.id}`,
+      });
+      await audit({ action: "kill.expiring_notified", targetType: "kill", targetId: k.id, meta: { code, expiresAt: k.expiresAt!.toISOString() }, ip: null }, tx);
+    });
+    sent++;
+  }
+  return sent;
 }
 
 export async function recentKills(take: number): Promise<KillRecordSummary[]> {
@@ -209,6 +251,7 @@ killsRouter.get("/:id", requirePermission("database.read"), async (req, res) => 
     where: { id, deletedAt: null },
     select: {
       ...summarySelect,
+      participants: { select: { user: { select: { ...personSelect, minecraft: { select: { nickname: true } } } } } },
       forumUrl: true,
       executedAt: true,
       motives: { select: { motive: { select: motiveSelect } } },
@@ -223,6 +266,16 @@ killsRouter.get("/:id", requirePermission("database.read"), async (req, res) => 
   const body: KillRecordDetail = {
     ...toSummary({ ...r, motives: motives.map((m) => ({ motive: { severity: m.severity } })) }),
     forumUrl: r.forumUrl,
+    // Not on the forum yet: the topic, ready to paste, with "Io" for whoever is looking at it.
+    forumPost:
+      !r.forumUrl && (r.status === "DA_VALUTARE" || r.status === "IN_ESECUZIONE")
+        ? forumPost({
+            kind: r.kind,
+            target: r.targetNickname,
+            participants: r.participants.filter((p) => p.user.id !== actor.id).map((p) => p.user.minecraft?.nickname ?? p.user.displayName),
+            motives,
+          })
+        : null,
     executedAt: iso(r.executedAt),
     motives: motives.map((m) => toMotive(m, actor)),
     history: r.statusChanges.map((h) => ({
@@ -286,6 +339,8 @@ killsRouter.put("/:id", requirePermission("database.read"), async (req, res) => 
         targetUuid: player.uuid,
         forumUrl: input.forumUrl || null,
         forumKey: input.forumUrl ? forumKey(input.forumUrl) : null,
+        // Only managers move a deadline, and only while the request is in esecuzione.
+        ...(manager && current.status === "IN_ESECUZIONE" && input.expiresAt !== undefined ? { expiresAt: input.expiresAt } : {}),
         updatedById: actor.id,
         participants: { create: participantIds.map((userId) => ({ userId })) },
         motives: { create: motiveIds.map((motiveId) => ({ motiveId })) },
@@ -316,11 +371,14 @@ export async function changeKillStatus(opts: {
 }): Promise<StatusChangeResult> {
   const current = await prisma.killRecord.findFirst({
     where: { id: opts.killId, deletedAt: null },
-    select: { id: true, number: true, status: true, targetNickname: true, createdById: true },
+    select: { id: true, number: true, status: true, targetNickname: true, createdById: true, expiresAt: true },
   });
   if (!current) throw notFound();
   const code = killCode(current.number);
   if (current.status === opts.to) return { code, changed: false, status: current.status, reason: "same_status" };
+  // The clock starts when the request goes in esecuzione; back to "da valutare" clears it.
+  const expiry =
+    opts.to === "IN_ESECUZIONE" ? { expiresAt: current.expiresAt ?? (await executionDeadline()) } : opts.to === "DA_VALUTARE" ? { expiresAt: null } : {};
   if (!TRANSITIONS[current.status].includes(opts.to)) {
     return { code, changed: false, status: current.status, reason: TRANSITIONS[current.status].length === 0 ? "final_status" : "invalid_transition" };
   }
@@ -330,6 +388,7 @@ export async function changeKillStatus(opts: {
       data: {
         status: opts.to,
         updatedById: opts.actorId,
+        ...expiry,
         ...(opts.to === "APPROVATA" ? { executedAt: new Date() } : {}),
         ...(opts.forumUrl ? { forumUrl: opts.forumUrl, forumKey: forumKey(opts.forumUrl) } : {}),
       },

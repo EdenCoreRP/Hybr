@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from "express";
 import { env } from "../../config/env.js";
 import { safeEqual } from "../../lib/crypto.js";
 import { notFound, unauthorized } from "../../lib/errors.js";
+import { notifyExpiringKills } from "../database/kills.js";
 import { syncMinecraftNames } from "../minecraft/nameSync.js";
 import { runRetention } from "./retention.js";
 
@@ -22,7 +23,8 @@ cronRouter.use(requireCronSecret);
 
 cronRouter.get("/retention", async (_req, res) => {
   await runRetention();
-  res.json({ ok: true });
+  const expiringNotified = await notifyExpiringKills();
+  res.json({ ok: true, expiringNotified });
 });
 
 // Kept well under the function time limit; the next run continues where Mojang lookups left off.

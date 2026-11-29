@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 
-const ctx = {};
+const ctx = { URL }; // the browser provides URL; the empty vm context does not
 vm.createContext(ctx);
 const dir = new URL("..", import.meta.url);
 for (const f of ["shared.js", "extract.js"]) vm.runInContext(readFileSync(new URL(f, dir), "utf8"), ctx);
-vm.runInContext("this.api = { hybrisBuildDraft, hybrisDetectStatus, HYBRIS_DEFAULTS, hybrisIsVideoUrl };", ctx);
+vm.runInContext("this.api = { hybrisBuildDraft, hybrisDetectStatus, HYBRIS_DEFAULTS, hybrisIsVideoUrl, hybrisThreadUrl, hybrisComposeHtml, hybrisComposeBbcode, hybrisPickDraft };", ctx);
 const { hybrisDetectStatus, HYBRIS_DEFAULTS, hybrisIsVideoUrl } = ctx.api;
 // Objects created inside the vm context have their own prototypes: compare plain copies.
 const hybrisBuildDraft = (page) => JSON.parse(JSON.stringify(ctx.api.hybrisBuildDraft(page)));
@@ -124,6 +124,57 @@ test("form with fewer proofs than motives reuses the last proof; no proofs leave
   assert.deepEqual(two.motives.map((m) => m.videoUrl), ["https://youtu.be/one", "https://youtu.be/one"]);
   const none = hybrisBuildDraft({ title: "Abbattimento", lines: ["Elenco dei motivi:", "Unico motivo"], links: [] });
   assert.equal(none.motives[0].videoUrl, "");
+});
+
+test("topic addresses from list links: same topic, same address; other links ignored", () => {
+  const t = ctx.api.hybrisThreadUrl;
+  const base = "https://zeroroleplay.it/forum/threads/abbattimento-contro-24sxpe.1234/";
+  assert.equal(t("https://zeroroleplay.it/forum/threads/abbattimento-contro-24sxpe.1234/"), base);
+  assert.equal(t("https://zeroroleplay.it/forum/threads/abbattimento-contro-24sxpe.1234/latest"), base);
+  assert.equal(t("https://zeroroleplay.it/forum/threads/abbattimento-contro-24sxpe.1234/page-3#post-9"), base);
+  assert.equal(t("https://www.zeroroleplay.it/threads/x.1/unread"), "https://www.zeroroleplay.it/threads/x.1/");
+  assert.equal(t("https://zeroroleplay.it/forum/forums/richiedi-approvazione-azione.12/"), null);
+  assert.equal(t("https://example.com/threads/x.1/"), null);
+  assert.equal(t("http://zeroroleplay.it/threads/x.1/"), null);
+});
+
+// The text HYBRIS generates for a prepared request (shared/src/forum.ts) must read back the same.
+const PREPARED = [
+  "Utente colpito:", "Mario_Rossi", "",
+  "Tipo di azione:", "Abbattimento", "",
+  "Partecipanti all'azione:", "Io, nadiiw", "",
+  "Elenco dei motivi:", "1. Rapina con passamontagna (grave)", "2. Insulti in chat (lieve)", "",
+  "Prove:", "https://youtu.be/aaa", "https://medal.tv/clips/bbb",
+].join("\n");
+
+test("a prepared request round-trips: HYBRIS text -> forum post -> what the extension reads", () => {
+  const draft = hybrisBuildDraft({ title: "Abbattimento contro Mario_Rossi", author: "perro_sahur", lines: PREPARED.split("\n"), links: [] });
+  assert.equal(draft.target, "Mario_Rossi");
+  assert.deepEqual(
+    draft.motives.map((m) => [m.title, m.severity, m.videoUrl]),
+    [
+      ["Rapina con passamontagna", "GRAVE", "https://youtu.be/aaa"],
+      ["Insulti in chat", "LIEVE", "https://medal.tv/clips/bbb"],
+    ],
+  );
+  assert.deepEqual(draft.candidates, ["perro_sahur", "nadiiw"]);
+});
+
+test("editor HTML and BBCode keep the form layout with bold labels, and escape text", () => {
+  const html = ctx.api.hybrisComposeHtml("Utente colpito:\nMario_Rossi\n\nElenco dei motivi:\n<script>x</script> (grave)");
+  assert.equal(html, "<p><strong>Utente colpito</strong>:<br>Mario_Rossi</p><p><strong>Elenco dei motivi</strong>:<br>&lt;script&gt;x&lt;/script&gt; (grave)</p>");
+  assert.equal(ctx.api.hybrisComposeBbcode("Prove:\nhttps://youtu.be/a"), "[B]Prove[/B]:\nhttps://youtu.be/a");
+});
+
+test("a new topic links to a prepared request on its own only when it is unambiguous and the member's", () => {
+  const pick = (...a) => JSON.parse(JSON.stringify(ctx.api.hybrisPickDraft(...a)));
+  const one = [{ id: "a", target: "Mario_Rossi" }, { id: "b", target: "Altro" }];
+  assert.deepEqual(pick(one, "mario_rossi", "perro_sahur", "Perro_Sahur").auto, { id: "a", target: "Mario_Rossi" });
+  assert.equal(pick(one, "Mario_Rossi", "qualcun_altro", "perro_sahur").auto, null); // someone else's topic: ask
+  assert.equal(pick(one, "Mario_Rossi", "qualcun_altro", "perro_sahur").choices.length, 1);
+  const two = [{ id: "a", target: "Mario_Rossi" }, { id: "c", target: "Mario_Rossi" }];
+  assert.equal(pick(two, "Mario_Rossi", "perro_sahur", "perro_sahur").auto, null); // two candidates: ask
+  assert.equal(pick(one, "", "perro_sahur", "perro_sahur").choices.length, 0);
 });
 
 test("status keywords, final state first", () => {

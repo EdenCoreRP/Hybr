@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { Check, ExternalLink, MessagesSquare, X } from "lucide-react";
 import type { ActionStatus, KillRecordDetail } from "@hybris/shared";
 import { KillActions } from "@/components/database/KillActions";
-import { KindLabel, SeverityCounter, SeverityPill, StatusPill } from "@/components/database/badges";
+import { ExpiryPill, KindLabel, SeverityCounter, SeverityPill, StatusPill } from "@/components/database/badges";
+import { CopyButton } from "@/components/ui/CopyButton";
 import { SkinHead } from "@/components/minecraft/SkinHead";
 import { SkinViewer } from "@/components/minecraft/SkinViewer";
 import { tint } from "@/components/ui/Badge";
@@ -71,6 +72,7 @@ export default async function KillDetailPage({ params }: { params: Promise<{ id:
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
               <StatusPill status={k.status} size="lg" />
+              <ExpiryPill status={k.status} expiresAt={k.expiresAt} />
               <KindLabel kind={k.kind} />
             </div>
             <h2 className="mt-4 truncate text-[38px] font-black leading-none tracking-[-0.03em] sm:text-[48px]">{k.target.nickname}</h2>
@@ -90,6 +92,31 @@ export default async function KillDetailPage({ params }: { params: Promise<{ id:
           </div>
         </div>
       </section>
+
+      {k.forumPost && (
+        <Section title="Pubblica sul forum" className="mt-6" bodyClassName="px-5 pb-5">
+          <p className="max-w-3xl text-[13px] leading-relaxed text-bone/55">
+            Con l&apos;estensione: apri <span className="font-semibold text-bone/80">Nuova discussione</span> in «Richiedi approvazione azione» e premi{" "}
+            <span className="font-semibold text-bone/80">Compila con HYBRIS</span>. Pubblichi tu; appena il topic esiste si collega da solo a {k.code}. Senza estensione copia titolo e testo qui sotto.
+          </p>
+          <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+            <div className="rounded-[12px] border border-line bg-black/25 p-3.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-bone/45">Titolo</span>
+                <CopyButton value={k.forumPost.title} label="Copia titolo" />
+              </div>
+              <p className="text-[14px] font-bold">{k.forumPost.title}</p>
+            </div>
+            <div className="rounded-[12px] border border-line bg-black/25 p-3.5">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-bone/45">Testo</span>
+                <CopyButton value={k.forumPost.text} label="Copia testo" />
+              </div>
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed text-bone/80">{k.forumPost.text}</pre>
+            </div>
+          </div>
+        </Section>
+      )}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Section title={`Motivi allegati · ${k.motives.length}`} action={<SeverityCounter counts={k.bySeverity} />}>
@@ -123,6 +150,7 @@ export default async function KillDetailPage({ params }: { params: Promise<{ id:
             <dl>
               <KeyValue label="Inviata da">{k.createdBy?.displayName ?? "—"}</KeyValue>
               <KeyValue label="Data">{formatDateTime(k.createdAt)}</KeyValue>
+              {k.status === "IN_ESECUZIONE" && k.expiresAt && <KeyValue label="Valida fino al">{formatDateTime(k.expiresAt)}</KeyValue>}
               {k.executedAt && <KeyValue label="Approvata il">{formatDateTime(k.executedAt)}</KeyValue>}
               <KeyValue label="Ultima modifica">
                 <RelativeTime iso={k.updatedAt} />

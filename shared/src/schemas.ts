@@ -169,6 +169,11 @@ export const SETTINGS = {
     schema: z.string().trim().max(200),
     default: "Bentornato.",
   },
+  "kills.executionDays": {
+    label: "Giorni di validità di una richiesta in esecuzione (poi risulta scaduta)",
+    schema: z.coerce.number().int().min(1).max(60),
+    default: 7,
+  },
 } as const;
 
 export type SettingKey = keyof typeof SETTINGS;
@@ -246,6 +251,8 @@ export const killRecordInputSchema = z.object({
   motiveIds: z.array(idSchema).min(1, "Allega almeno un motivo").max(30),
   participantIds: z.array(idSchema).max(15).default([]),
   forumUrl: httpUrlSchema.nullable().optional(),
+  /** Deadline of a request in esecuzione; set automatically, editable by managers. */
+  expiresAt: z.coerce.date().nullable().optional(),
 });
 
 export const killStatusChangeSchema = z.object({
@@ -320,3 +327,9 @@ export const forumImportSchema = z.object({
     .max(30),
   candidates: z.array(z.string().regex(NICKNAME_RE)).max(300).default([]),
 });
+
+/** Topic links visible on a forum list page: which of them are already HYBRIS requests. */
+export const forumLookupManySchema = z.object({ urls: z.array(httpUrlSchema).min(1).max(100) });
+
+/** Links a request prepared on HYBRIS to the forum topic the member just published. */
+export const forumLinkSchema = z.object({ url: httpUrlSchema, id: idSchema });

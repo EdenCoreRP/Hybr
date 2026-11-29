@@ -240,6 +240,9 @@ export type MotiveItem = {
 
 export type SeverityCounts = { GRAVE: number; AGGRAVANTE: number; LIEVE: number };
 
+/** Motivi page: one folder per player. `free` = motives not in an active request. */
+export type MotivePlayerFolder = { target: PlayerRef; total: number; free: number; bySeverity: SeverityCounts; lastAt: string };
+
 export type PlayerLookup = {
   nickname: string;
   uuid: string | null;
@@ -269,10 +272,14 @@ export type KillRecordSummary = {
   createdBy: PersonRef | null;
   createdAt: string;
   updatedAt: string;
+  /** Deadline while in esecuzione (past it the request shows as expired). */
+  expiresAt: string | null;
 };
 
 export type KillRecordDetail = KillRecordSummary & {
   forumUrl: string | null;
+  /** Topic title and text in the forum's form layout, while the request is not on the forum yet. */
+  forumPost: { title: string; text: string } | null;
   motives: MotiveItem[];
   history: KillStatusEntry[];
   executedAt: string | null;
@@ -336,7 +343,19 @@ export type IntegrationTokenItem = {
 
 export type ForumLookupResult =
   | { matched: false }
-  | { matched: true; id: string; code: string; status: ActionStatus; target: string; link: string };
+  | { matched: true; id: string; code: string; status: ActionStatus; target: string; link: string; expiresAt: string | null };
+
+export type ForumLookupManyResult = {
+  items: Array<{ url: string; id: string; code: string; status: ActionStatus; target: string; link: string; expiresAt: string | null }>;
+};
+
+/** A request prepared on HYBRIS and not yet on the forum, with the post ready to paste. */
+export type ForumDraft = { id: string; code: string; target: string; kind: ActionKind; status: ActionStatus; title: string; text: string; link: string };
+
+export type ForumLinkResult = { id: string; code: string; status: ActionStatus; link: string };
+
+/** `me`: the member's Minecraft nickname, to recognise topics they opened themselves. */
+export type ForumDraftsResult = { me: string | null; items: ForumDraft[] };
 
 export type ForumSyncResult =
   | { matched: false }

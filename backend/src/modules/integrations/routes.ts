@@ -3,9 +3,16 @@ import {
   createTokenSchema,
   forumImportSchema,
   forumKey,
+  forumLinkSchema,
+  forumLookupManySchema,
   forumLookupQuerySchema,
+  forumPost,
   forumSyncSchema,
+  type ForumDraft,
+  type ForumDraftsResult,
   type ForumImportResult,
+  type ForumLinkResult,
+  type ForumLookupManyResult,
   type ForumLookupResult,
   type ForumSyncResult,
   type IntegrationTokenItem,
@@ -82,22 +89,94 @@ tokensRouter.delete("/:id", async (req, res) => {
 
 export const integrationsRouter = Router();
 
+const lookupSelect = { id: true, number: true, status: true, targetNickname: true, expiresAt: true, forumKey: true } as const;
+
 async function findByForumUrl(url: string) {
   const key = forumKey(url);
   if (!key) throw badRequest("invalid_url");
-  return prisma.killRecord.findFirst({
-    where: { forumKey: key, deletedAt: null },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, number: true, status: true, targetNickname: true },
-  });
+  return prisma.killRecord.findFirst({ where: { forumKey: key, deletedAt: null }, orderBy: { createdAt: "desc" }, select: lookupSelect });
 }
 
 integrationsRouter.get("/forum/lookup", requireIntegrationToken("forum.sync", "kills.write"), async (req, res) => {
   const { url } = parseQuery(forumLookupQuerySchema, req);
   const k = await findByForumUrl(url);
   const body: ForumLookupResult = k
-    ? { matched: true, id: k.id, code: killCode(k.number), status: k.status, target: k.targetNickname, link: `/database/abbattimenti/${k.id}` }
+    ? { matched: true, id: k.id, code: killCode(k.number), status: k.status, target: k.targetNickname, link: `/database/abbattimenti/${k.id}`, expiresAt: iso(k.expiresAt) }
     : { matched: false };
+  res.json(body);
+});
+
+/** For the badges on forum list pages: which of the visible topics are already HYBRIS requests. */
+integrationsRouter.post("/forum/lookup-many", requireIntegrationToken("forum.sync", "kills.write"), async (req, res) => {
+  const { urls } = parseBody(forumLookupManySchema, req);
+  const byKey = new Map<string, string>();
+  for (const url of urls) {
+    const key = forumKey(url);
+    if (key && !byKey.has(key)) byKey.set(key, url);
+  }
+  const rows = byKey.size
+    ? await prisma.killRecord.findMany({ where: { forumKey: { in: [...byKey.keys()] }, deletedAt: null }, orderBy: { createdAt: "asc" }, select: lookupSelect })
+    : [];
+  const items = new Map<string, ForumLookupManyResult["items"][number]>();
+  for (const k of rows) {
+    const url = k.forumKey ? byKey.get(k.forumKey) : undefined;
+    if (url) items.set(url, { url, id: k.id, code: killCode(k.number), status: k.status, target: k.targetNickname, link: `/database/abbattimenti/${k.id}`, expiresAt: iso(k.expiresAt) });
+  }
+  const body: ForumLookupManyResult = { items: [...items.values()] };
+  res.json(body);
+});
+
+/**
+ * The member's requests prepared on HYBRIS and not on the forum yet, each with the topic title and
+ * text in the forum's form layout ("Io" is the member posting it).
+ */
+integrationsRouter.get("/forum/drafts", requireIntegrationToken("forum.sync", "kills.write"), async (req, res) => {
+  const actor = req.integration!.actor;
+  const rows = await prisma.killRecord.findMany({
+    where: { createdById: actor.id, forumKey: null, deletedAt: null, status: { in: ["DA_VALUTARE", "IN_ESECUZIONE"] } },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+    select: {
+      id: true,
+      number: true,
+      kind: true,
+      status: true,
+      targetNickname: true,
+      participants: { select: { user: { select: { id: true, displayName: true, minecraft: { select: { nickname: true } } } } } },
+      motives: { select: { motive: { select: { title: true, severity: true, videoUrl: true, occurredAt: true } } } },
+    },
+  });
+  const items: ForumDraft[] = rows.map((r) => {
+    const post = forumPost({
+      kind: r.kind,
+      target: r.targetNickname,
+      participants: r.participants.filter((p) => p.user.id !== actor.id).map((p) => p.user.minecraft?.nickname ?? p.user.displayName),
+      motives: r.motives.map((m) => m.motive).sort((a, b) => a.occurredAt.getTime() - b.occurredAt.getTime()),
+    });
+    return { id: r.id, code: killCode(r.number), target: r.targetNickname, kind: r.kind, status: r.status, title: post.title, text: post.text, link: `/database/abbattimenti/${r.id}` };
+  });
+  const mc = await prisma.minecraftAccount.findUnique({ where: { userId: actor.id }, select: { nickname: true } });
+  const body: ForumDraftsResult = { me: mc?.nickname ?? null, items };
+  res.json(body);
+});
+
+/** Links a prepared request to the topic the member just published (done by the extension on its own). */
+integrationsRouter.post("/forum/link", requireIntegrationToken("forum.sync", "kills.write"), async (req, res) => {
+  const actor = req.integration!.actor;
+  const { url, id } = parseBody(forumLinkSchema, req);
+  const key = forumKey(url);
+  if (!key) throw badRequest("invalid_url");
+  const k = await prisma.killRecord.findFirst({ where: { id, deletedAt: null }, select: { id: true, number: true, status: true, forumKey: true, createdById: true } });
+  if (!k) throw notFound();
+  if (k.createdById !== actor.id && !actor.permissions.has("kills.manage")) throw forbidden();
+  if (k.forumKey && k.forumKey !== key) throw conflict("already_linked", "Questa richiesta è già collegata a un altro topic.");
+  const other = await findByForumUrl(url);
+  if (other && other.id !== k.id) throw conflict("topic_taken", `Questo topic è già collegato a ${killCode(other.number)}.`);
+  await prisma.$transaction(async (tx) => {
+    await tx.killRecord.update({ where: { id: k.id }, data: { forumUrl: url, forumKey: key, updatedById: actor.id } });
+    await audit({ action: "kill.forum_linked", actorId: actor.id, targetType: "kill", targetId: k.id, meta: { code: killCode(k.number), url }, req }, tx);
+  });
+  const body: ForumLinkResult = { id: k.id, code: killCode(k.number), status: k.status, link: `/database/abbattimenti/${k.id}` };
   res.json(body);
 });
 

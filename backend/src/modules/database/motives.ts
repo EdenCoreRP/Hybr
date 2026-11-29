@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { motiveInputSchema, motiveListQuerySchema, motiveUpdateSchema, type MotiveItem, type Paginated } from "@hybris/shared";
+import { motiveInputSchema, motiveListQuerySchema, motiveUpdateSchema, type MotiveItem, type MotivePlayerFolder, type Paginated } from "@hybris/shared";
 import { prisma, type Prisma } from "../../lib/db.js";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
 import { idParam, parseBody, parseQuery } from "../../lib/http.js";
@@ -47,6 +47,29 @@ motivesRouter.get("/", requirePermission("database.read"), async (req, res) => {
   ]);
   const body: Paginated<MotiveItem> = { items: rows.map((r) => toMotive(r, actor)), page: q.page, pageSize: q.pageSize, total };
   res.json(body);
+});
+
+/** One folder per player: how many motives, how many still free, by severity, most recent first. */
+motivesRouter.get("/players", requirePermission("database.read"), async (_req, res) => {
+  const rows = await prisma.motive.findMany({
+    where: { deletedAt: null },
+    orderBy: { occurredAt: "desc" },
+    take: 5000,
+    select: { targetKey: true, targetNickname: true, targetUuid: true, severity: true, occurredAt: true, usages: { where: { killRecord: ACTIVE_KILL }, select: { killRecordId: true }, take: 1 } },
+  });
+  const folders = new Map<string, MotivePlayerFolder>();
+  for (const r of rows) {
+    // Rows come newest first, so the first one seen gives the player's current name and the last date.
+    let f = folders.get(r.targetKey);
+    if (!f) {
+      f = { target: { nickname: r.targetNickname, uuid: r.targetUuid }, total: 0, free: 0, bySeverity: { GRAVE: 0, AGGRAVANTE: 0, LIEVE: 0 }, lastAt: r.occurredAt.toISOString() };
+      folders.set(r.targetKey, f);
+    }
+    f.total++;
+    if (r.usages.length === 0) f.free++;
+    f.bySeverity[r.severity]++;
+  }
+  res.json([...folders.values()]);
 });
 
 motivesRouter.get("/:id", requirePermission("database.read"), async (req, res) => {

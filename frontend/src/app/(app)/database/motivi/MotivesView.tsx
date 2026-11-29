@@ -19,7 +19,8 @@ import { errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import type { MemberOption } from "@/lib/members";
 
-export function MotivesView({ items, members, canCreate, filtered }: { items: MotiveItem[]; members: MemberOption[]; canCreate: boolean; filtered: boolean }) {
+/** `showList={false}`: only the "Nuovo motivo" button and its form (used above the player folders). */
+export function MotivesView({ items, members, canCreate, filtered, showList = true, defaultTarget }: { items: MotiveItem[]; members: MemberOption[]; canCreate: boolean; filtered: boolean; showList?: boolean; defaultTarget?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -64,7 +65,7 @@ export function MotivesView({ items, members, canCreate, filtered }: { items: Mo
         </div>
       )}
 
-      {items.length === 0 ? (
+      {!showList ? null : items.length === 0 ? (
         <EmptyState
           icon={<FileWarning />}
           title={filtered ? "Nessun motivo corrisponde ai filtri." : "Nessun motivo registrato."}
@@ -147,7 +148,7 @@ export function MotivesView({ items, members, canCreate, filtered }: { items: Mo
         </ul>
       )}
 
-      <MotiveModal open={creating} onClose={() => setCreating(false)} members={members} onSaved={() => router.refresh()} />
+      <MotiveModal open={creating} onClose={() => setCreating(false)} members={members} lockedTarget={defaultTarget} onSaved={() => router.refresh()} />
       <MotiveModal open={editing !== null} onClose={() => setEditing(null)} members={members} editing={editing} onSaved={() => router.refresh()} />
       <Modal
         open={deleting !== null}

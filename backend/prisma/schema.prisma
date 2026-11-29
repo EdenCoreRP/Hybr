@@ -438,6 +438,8 @@ model KillRecord {
   forumUrl       String?
   forumKey       String?
   executedAt     DateTime?
+  /// Deadline while in esecuzione: set when the request enters that status (setting kills.executionDays).
+  expiresAt      DateTime?
   createdById    String?
   updatedById    String?
   createdAt      DateTime     @default(now())
@@ -455,6 +457,7 @@ model KillRecord {
   @@index([deletedAt, status, createdAt])
   @@index([forumKey])
   @@index([targetKey])
+  @@index([status, expiresAt])
   @@map("kill_records")
 }
 

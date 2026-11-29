@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, Link2, Puzzle, TriangleAlert } from "lucide-react";
 import type { DashboardData } from "@hybris/shared";
-import { KindLabel, StatusPill } from "@/components/database/badges";
+import { ExpiryPill, KindLabel, StatusPill } from "@/components/database/badges";
 import { SkinModel } from "@/components/minecraft/SkinModel";
 import { SkinViewer } from "@/components/minecraft/SkinViewer";
 import { GradeBadge } from "@/components/ui/Badge";
@@ -88,7 +88,10 @@ export default async function DashboardPage() {
                           </span>
                         </p>
                       </div>
-                      <StatusPill status={k.status} size="sm" />
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        <StatusPill status={k.status} size="sm" />
+                        <ExpiryPill status={k.status} expiresAt={k.expiresAt} size="sm" />
+                      </span>
                     </Link>
                   </li>
                 ))}

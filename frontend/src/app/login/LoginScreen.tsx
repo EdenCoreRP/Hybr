@@ -95,7 +95,7 @@ export function LoginScreen({ motto }: { motto: string }) {
         <div className="flex flex-col items-center text-center">
           <LogoMark size={96} className="-my-2" />
           <h1 className="mt-3 text-[26px] font-black tracking-[0.06em]">HYBRIS</h1>
-          <p className="mt-1.5 text-[10.5px] font-bold uppercase tracking-[0.18em] text-bone/45">Portale riservato — Accesso membri</p>
+          <p className="mt-1.5 text-[10.5px] font-bold uppercase tracking-[0.18em] text-bone/45">Accesso membri</p>
           {motto && <p className="mt-3 text-[13px] italic text-bone/45">“{motto}”</p>}
         </div>
 

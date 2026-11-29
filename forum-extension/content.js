@@ -164,28 +164,39 @@
 
   // ---------------------------------------------------------------- linked topic: status sync
 
-  async function syncLinked(match, detected, title) {
+  async function syncLinked(match, detected, title, note = "") {
+    const head = note ? [el("div", { class: "row", text: note })] : [];
+    const expiry = (it) => {
+      if (it.status !== "IN_ESECUZIONE" || !it.expiresAt) return null;
+      const at = new Date(it.expiresAt);
+      const day = at.toLocaleDateString("it-IT", { day: "numeric", month: "numeric" });
+      return el("div", { class: "row muted", text: at.getTime() <= Date.now() ? `Scaduta il ${day}` : `Valida fino al ${day}` });
+    };
     if (!detected) {
-      show([el("div", { class: "title", text: `${match.code} · ${match.target}` }), el("div", { class: "row" }, [document.createTextNode("Su HYBRIS: "), statusPill(match.status)]), el("div", { class: "row muted", text: "Stato non riconosciuto nel titolo del topic." })]);
+      show([...head, el("div", { class: "title", text: `${match.code} · ${match.target}` }), el("div", { class: "row" }, [document.createTextNode("Su HYBRIS: "), statusPill(match.status)]), expiry(match), el("div", { class: "row muted", text: "Stato non riconosciuto nel titolo del topic." })]);
       return;
     }
     if (detected === match.status) {
-      show([el("div", { class: "title", text: `${match.code} · ${match.target}` }), el("div", { class: "row" }, [document.createTextNode("Allineata: "), statusPill(match.status)]), el("div", { class: "row" }, [openLink(match.link, "Apri su HYBRIS")])]);
+      show([...head, el("div", { class: "title", text: `${match.code} · ${match.target}` }), el("div", { class: "row" }, [document.createTextNode("Allineata: "), statusPill(match.status)]), expiry(match), el("div", { class: "row" }, [openLink(match.link, "Apri su HYBRIS")])]);
       return;
     }
     const run = async () => {
       const r = await send({ type: "sync", status: detected, title });
       if (!r.ok) return show([el("div", { class: "err", text: `Aggiornamento non riuscito (${r.error}).` })]);
       const d = r.data;
-      const lines = [el("div", { class: "title", text: `${d.code} · ${match.target}` })];
+      // Going in esecuzione starts the deadline on HYBRIS: read it back to show it.
+      const fresh = d.changed ? await send({ type: "lookup" }) : null;
+      const now = fresh && fresh.ok && fresh.data.matched ? fresh.data : { ...match, status: d.status };
+      const lines = [...head, el("div", { class: "title", text: `${d.code} · ${match.target}` })];
       if (d.changed) lines.push(el("div", { class: "row" }, [document.createTextNode("Aggiornata a "), statusPill(d.status)]));
       else if (d.reason === "final_status") lines.push(el("div", { class: "row" }, [document.createTextNode("Già chiusa: "), statusPill(d.status)]), el("div", { class: "row muted", text: "Sul forum lo stato è diverso: controllalo su HYBRIS." }));
       else lines.push(el("div", { class: "row" }, [document.createTextNode("Stato: "), statusPill(d.status)]));
-      lines.push(el("div", { class: "row" }, [openLink(match.link, "Apri su HYBRIS")]));
+      lines.push(expiry(now), el("div", { class: "row" }, [openLink(match.link, "Apri su HYBRIS")]));
       show(lines);
     };
     if (cfg.autoSync) return run();
     show([
+      ...head,
       el("div", { class: "title", text: `${match.code} · ${match.target}` }),
       el("div", { class: "row" }, [document.createTextNode("Su HYBRIS: "), statusPill(match.status)]),
       el("div", { class: "row" }, [document.createTextNode("Sul forum: "), statusPill(detected)]),
@@ -258,14 +269,178 @@
     ]);
   }
 
+  function expiryText(it) {
+    if (it.status !== "IN_ESECUZIONE" || !it.expiresAt) return "";
+    const at = new Date(it.expiresAt);
+    const day = at.toLocaleDateString("it-IT", { day: "numeric", month: "numeric" });
+    return at.getTime() <= Date.now() ? " · scaduta" : ` · fino al ${day}`;
+  }
+
+  // ---------------------------------------------------------------- badges on topic lists
+  // Every topic link on the page that is already a HYBRIS request gets a small badge with its code,
+  // status and deadline. Only the topic addresses go to HYBRIS; the forum itself is never contacted.
+
+  const badgeCache = new Map(); // topic address -> lookup item, or null when not on HYBRIS
+
+  function attachBadge(a, it) {
+    a.dataset.hybrisSeen = "1";
+    const holder = document.createElement("span");
+    holder.setAttribute("data-hybris-badge", "");
+    holder.style.cssText = "display:inline-block;margin-left:6px;vertical-align:middle;line-height:1";
+    const shadow = holder.attachShadow({ mode: "closed" });
+    const color = COLOR[it.status] || "#999";
+    shadow.append(
+      el("style", {
+        text: `a{display:inline-flex;align-items:center;gap:5px;font:700 10px/1 system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#f2f2f2;background:#121212;border:1px solid ${color};border-radius:999px;padding:3px 8px;text-decoration:none;white-space:nowrap}a:hover{background:#222}i{width:6px;height:6px;border-radius:50%;background:${color}}`,
+      }),
+      el("a", { href: `${cfg.baseUrl.replace(/\/+$/, "")}${it.link}`, target: "_blank", rel: "noopener noreferrer", title: `${it.target} · apri su HYBRIS` }, [el("i"), document.createTextNode(`${it.code} · ${LABEL[it.status]}${expiryText(it)}`)]),
+    );
+    a.after(holder);
+  }
+
+  async function decorateLists() {
+    const current = hybrisThreadUrl(location.href);
+    const groups = new Map(); // topic address -> links pointing to it
+    for (const a of document.querySelectorAll("a[href]")) {
+      if (a.dataset.hybrisSeen || a.closest(".bbWrapper, [data-hybris-badge]")) continue; // links inside posts are content
+      const url = hybrisThreadUrl(a.href);
+      if (!url || url === current) continue;
+      if (!groups.has(url)) groups.set(url, []);
+      groups.get(url).push(a);
+      if (groups.size >= 100) break;
+    }
+    if (groups.size === 0) return;
+    const unknown = [...groups.keys()].filter((u) => !badgeCache.has(u));
+    if (unknown.length) {
+      const r = await send({ type: "lookupMany", urls: unknown });
+      if (!r.ok) return;
+      for (const u of unknown) badgeCache.set(u, null);
+      for (const it of r.data.items) badgeCache.set(it.url, it);
+    }
+    for (const [url, links] of groups) {
+      const it = badgeCache.get(url);
+      for (const a of links) a.dataset.hybrisSeen = "1";
+      if (!it) continue;
+      // One badge per topic, next to its title (the link with the most text, e.g. not the date link).
+      const title = links.find((a) => a.closest(".structItem-title")) || links.reduce((best, a) => ((a.textContent || "").trim().length > (best.textContent || "").trim().length ? a : best));
+      if ((title.textContent || "").trim().length >= 3) attachBadge(title, it);
+    }
+  }
+
+  // ---------------------------------------------------------------- new topic: fill it from HYBRIS
+  // On the forum's "new topic" page the member can fill title and form with a request prepared on
+  // HYBRIS. Everything stays in the browser: publishing is the member's own click on the forum.
+
+  function composeForm() {
+    const title = document.querySelector("input[name='title']");
+    const editor = document.querySelector(".fr-element[contenteditable='true'], textarea[name='message'], textarea[name='message_html']");
+    if (!title || !editor) return null;
+    const form = title.closest("form");
+    const where = `${location.pathname} ${form ? form.getAttribute("action") || "" : ""}`;
+    return /post-thread|create-thread|add-thread|new-thread|nuova|crea/i.test(where) ? { title, editor, form: form || document } : null;
+  }
+
+  function setValue(input, value) {
+    const proto = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  /** Separate form fields ("Utente colpito", "Prove"...) when the forum has them. Returns how many were filled. */
+  function fillFields(form, sections) {
+    let filled = 0;
+    for (const label of form.querySelectorAll("label, dt")) {
+      const key = hybrisSectionKey(label.textContent || "");
+      const values = key && sections[key];
+      if (!values) continue;
+      const row = label.htmlFor ? document.getElementById(label.htmlFor) : null;
+      const control = row || (label.closest(".formRow, dl, .field, .form-group, div") || label.parentElement).querySelector("input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([name='title']), textarea, select");
+      if (!control || control.dataset.hybrisFilled) continue;
+      if (control instanceof HTMLSelectElement) {
+        const want = hybrisNormalize(values[0] || "");
+        const opt = [...control.options].find((o) => hybrisNormalize(o.textContent || "") === want || hybrisNormalize(o.value) === want);
+        if (!opt) continue;
+        setValue(control, opt.value);
+      } else {
+        setValue(control, control instanceof HTMLTextAreaElement ? values.join("\n") : values.join(", "));
+      }
+      control.dataset.hybrisFilled = "1";
+      filled++;
+    }
+    return filled;
+  }
+
+  async function fill(c, d) {
+    setValue(c.title, d.title);
+    const sections = {};
+    for (const s of hybrisSections(d.text.split("\n"))) sections[s.key] = s.value;
+    const fields = fillFields(c.form, sections);
+    // A single message editor (the usual case): replace its content with the whole form text.
+    if (fields < 2) {
+      if (c.editor instanceof HTMLTextAreaElement) {
+        setValue(c.editor, hybrisComposeBbcode(d.text));
+      } else {
+        c.editor.focus();
+        document.execCommand("selectAll");
+        document.execCommand("insertHTML", false, hybrisComposeHtml(d.text));
+      }
+    }
+    show([
+      el("div", { class: "title", text: `Compilato con ${d.code}` }),
+      el("div", { class: "muted", text: "Controlla e premi Pubblica sul forum. Appena il topic esiste, l'estensione lo collega da sola alla richiesta." }),
+      el("div", { class: "row" }, [openLink(d.link, "Apri la richiesta su HYBRIS")]),
+    ]);
+  }
+
+  function offerCompose(c) {
+    const start = async (btn) => {
+      btn.disabled = true;
+      const r = await send({ type: "drafts" });
+      if (!r.ok) return show([el("div", { class: "err", text: `Connessione a HYBRIS non riuscita (${r.error}).` })]);
+      const items = r.data.items;
+      if (items.length === 0) {
+        return show([
+          el("div", { class: "title", text: "Niente da pubblicare" }),
+          el("div", { class: "muted", text: "Prepara la richiesta su HYBRIS (Database → Abbattimenti → Nuovo abbattimento), poi torna qui." }),
+          el("div", { class: "row" }, [openLink("/database/abbattimenti/nuovo", "Nuovo abbattimento su HYBRIS")]),
+        ]);
+      }
+      if (items.length === 1) return fill(c, items[0]);
+      show([
+        el("div", { class: "title", text: "Quale richiesta pubblichi?" }),
+        ...items.map((d) => el("div", { class: "actions" }, [el("button", { class: "act", type: "button", text: `${d.code} · ${d.target}`, onclick: () => fill(c, d) })])),
+      ]);
+    };
+    show([
+      el("div", { class: "title", text: "Nuova discussione" }),
+      el("div", { class: "muted", text: "Compila titolo e modulo con una richiesta preparata su HYBRIS. Pubblichi tu." }),
+      el("div", { class: "actions" }, [el("button", { class: "act", type: "button", text: "Compila con HYBRIS", onclick: (e) => start(e.target) }), el("button", { class: "ghost", type: "button", text: "No", onclick: hide })]),
+    ]);
+  }
+
+  // ---------------------------------------------------------------- new topic from a prepared request
+
+  async function linkTo(d, detected, title) {
+    const l = await send({ type: "link", id: d.id });
+    if (!l.ok) return show([el("div", { class: "err", text: `Collegamento non riuscito (${l.error}).` })]);
+    const again = await send({ type: "lookup" });
+    if (again.ok && again.data.matched) return syncLinked(again.data, detected, title, `Collegato a ${l.data.code}, preparata su HYBRIS.`);
+  }
+
+  function offerLink(choices, draft, detected, title) {
+    show([
+      el("div", { class: "title", text: "Richiesta già preparata su HYBRIS" }),
+      el("div", { class: "muted", text: `Questo topic su ${draft.target} corrisponde a una richiesta che non è ancora collegata al forum.` }),
+      ...choices.map((d) => el("div", { class: "actions" }, [el("button", { class: "act", type: "button", text: `Collega a ${d.code}`, onclick: (e) => ((e.target.disabled = true), linkTo(d, detected, title)) })])),
+      el("div", { class: "actions" }, [el("button", { class: "ghost", type: "button", text: "No, è una richiesta nuova", onclick: () => proposeImport(draft, detected, title) })]),
+    ]);
+  }
+
   // ---------------------------------------------------------------- main loop
 
   async function run() {
-    if (busy || dismissed) return;
-    const area = titleArea();
-    const key = `${location.href}|${area ? area.text : ""}`;
-    if (key === lastKey) return;
-    lastKey = key;
+    if (busy) return;
     busy = true;
     try {
       if (!cfg) {
@@ -273,6 +448,14 @@
         if (!s.ok) return;
         cfg = s.data;
       }
+      if (cfg.configured) await decorateLists().catch(() => {});
+      if (dismissed) return;
+      const area = titleArea();
+      const compose = cfg.configured ? composeForm() : null;
+      const key = `${location.href}|${area ? area.text : ""}|${compose ? "compose" : ""}`;
+      if (key === lastKey) return;
+      lastKey = key;
+      if (compose) return offerCompose(compose);
       if (!area) return;
       if (!cfg.configured) {
         // Say so instead of staying silent on a request topic.
@@ -297,7 +480,15 @@
         return;
       }
       if (r.data.matched) return syncLinked(r.data, detected, area.title);
-      if (looksLikeRequest) proposeImport(draft, detected, area.title);
+      if (!looksLikeRequest) return;
+      // A topic published from a request prepared on HYBRIS: link it instead of importing a copy.
+      const drafts = await send({ type: "drafts" });
+      if (drafts.ok) {
+        const pick = hybrisPickDraft(drafts.data.items, draft.target, page.author, drafts.data.me);
+        if (pick.auto) return linkTo(pick.auto, detected, area.title);
+        if (pick.choices.length) return offerLink(pick.choices, draft, detected, area.title);
+      }
+      proposeImport(draft, detected, area.title);
     } finally {
       busy = false;
     }

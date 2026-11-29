@@ -127,6 +127,72 @@ function hybrisClip(text) {
   return `${(space > 60 ? cut.slice(0, space) : cut).replace(/[\s,;:.-]+$/, "")}…`;
 }
 
+/** Which form section a field label belongs to ("Utente colpito" -> "target"), or null. */
+function hybrisSectionKey(label) {
+  const l = hybrisNormalize(String(label).replace(/[*_:：]/g, "")).trim();
+  const hit = HYBRIS_SECTION_LABELS.find(([key, re]) => key !== "other" && re.test(l));
+  return hit ? hit[0] : null;
+}
+
+// ---------------------------------------------------------------- forum lists and new topics
+
+/**
+ * Address of the topic a forum link points to (XenForo "/threads/slug.123/"), without page, post,
+ * "latest" or "unread" parts, so every link to the same topic gives the same address. Null otherwise.
+ */
+function hybrisThreadUrl(href) {
+  let u;
+  try {
+    u = new URL(href);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" || !(u.hostname === "zeroroleplay.it" || u.hostname.endsWith(".zeroroleplay.it"))) return null;
+  const m = /^(.*?\/(?:threads|discussioni|topic|topics)\/[^/]+)/i.exec(u.pathname);
+  return m ? `${u.origin}${m[1]}/` : null;
+}
+
+function hybrisEscape(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+}
+
+/** HYBRIS topic text -> editor HTML with bold labels, like the forum's own form posts. */
+function hybrisComposeHtml(text) {
+  return String(text)
+    .split(/\n{2,}/)
+    .map((block) => {
+      const lines = block.split("\n").map((line) => {
+        const m = HYBRIS_LABEL_LINE_RE.exec(line);
+        return m && !m[2].trim() && hybrisSectionKey(m[1]) ? `<strong>${hybrisEscape(m[1])}</strong>:` : hybrisEscape(line);
+      });
+      return `<p>${lines.join("<br>")}</p>`;
+    })
+    .join("");
+}
+
+/** Same as hybrisComposeHtml for a plain BBCode textarea. */
+function hybrisComposeBbcode(text) {
+  return String(text)
+    .split("\n")
+    .map((line) => {
+      const m = HYBRIS_LABEL_LINE_RE.exec(line);
+      return m && !m[2].trim() && hybrisSectionKey(m[1]) ? `[B]${m[1]}[/B]:` : line;
+    })
+    .join("\n");
+}
+
+/**
+ * Which prepared request a new topic belongs to. Linked on its own only when it is unambiguous:
+ * exactly one of the member's prepared requests is on that player and the member opened the topic.
+ */
+function hybrisPickDraft(drafts, target, author, me) {
+  const t = String(target || "").toLowerCase();
+  const same = t ? drafts.filter((d) => String(d.target).toLowerCase() === t) : [];
+  const mine = Boolean(me && author && String(me).toLowerCase() === String(author).toLowerCase());
+  if (same.length === 1 && mine) return { auto: same[0], choices: [] };
+  return { auto: null, choices: same };
+}
+
 /** Nickname-like words on the page; HYBRIS keeps only those matching its members. */
 function hybrisCandidates(lines) {
   const out = new Set();

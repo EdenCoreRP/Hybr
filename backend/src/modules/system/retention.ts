@@ -38,7 +38,11 @@ export async function runRetention(now = new Date()) {
 }
 
 export function scheduleRetention(): () => void {
-  const run = () => runRetention().catch((err: unknown) => logger.error({ err }, "retention_failed"));
+  // Self-hosted servers run the same daily jobs as the Vercel cron, hourly (both are idempotent).
+  const run = () =>
+    runRetention()
+      .then(() => import("../database/kills.js").then((m) => m.notifyExpiringKills()))
+      .catch((err: unknown) => logger.error({ err }, "retention_failed"));
   const first = setTimeout(run, 15_000);
   const every = setInterval(run, 60 * 60 * 1000);
   first.unref();
