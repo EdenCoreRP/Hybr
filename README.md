@@ -48,9 +48,9 @@ Progetto → **Settings** → **Environment Variables** (Production):
 | `SESSION_SECRET` | `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
 | `DATA_ENCRYPTION_KEY` | `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
 | `CRON_SECRET` | `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"` |
-| `APP_ORIGINS` | solo se usi un dominio tuo, es. `https://hybris.tuodominio.it` |
+| `APP_ORIGINS` | gli indirizzi da cui si usa il sito, separati da virgola, es. `https://hybr-eden-502d.vercel.app` |
 
-I domini `*.vercel.app` del progetto sono già autorizzati. `BACKEND_INTERNAL_URL` la imposta Vercel tramite il binding in `vercel.json`.
+Vercel autorizza da solo solo l'indirizzo di produzione principale del progetto (in Deployments → Domains): un progetto può averne più di uno, e il login da un indirizzo non autorizzato risponde `bad_origin`. Metti in `APP_ORIGINS` ogni indirizzo che usate, compreso un eventuale dominio tuo. `BACKEND_INTERNAL_URL` la imposta Vercel tramite il binding in `vercel.json`.
 
 ### 3. Deploy
 
