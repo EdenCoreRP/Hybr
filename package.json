@@ -1,6 +1,7 @@
 {
   "name": "hybris",
   "private": true,
+  "type": "module",
   "workspaces": [
     "shared",
     "backend",
