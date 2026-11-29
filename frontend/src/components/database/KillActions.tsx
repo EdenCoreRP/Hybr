@@ -7,7 +7,6 @@ import { Ban, CheckCircle2, Pencil, PlayCircle, RotateCcw, Trash2 } from "lucide
 import type { ActionStatus } from "@hybris/shared";
 import { useMutation } from "@/components/providers/SessionProvider";
 import { Button, buttonClass } from "@/components/ui/Button";
-import { Field, Input, Textarea } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { errorMessage } from "@/lib/api";
@@ -32,8 +31,6 @@ export function KillActions({ id, code, allowed, canEdit, canDelete, forumUrl }:
   const toast = useToast();
   const router = useRouter();
   const [target, setTarget] = useState<ActionStatus | null>(null);
-  const [note, setNote] = useState("");
-  const [forum, setForum] = useState(forumUrl ?? "");
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -41,10 +38,9 @@ export function KillActions({ id, code, allowed, canEdit, canDelete, forumUrl }:
     if (!target) return;
     setBusy(true);
     try {
-      await mutate("POST", `/database/kills/${id}/status`, { status: target, note: note.trim() || null, forumUrl: forum.trim() || null });
+      await mutate("POST", `/database/kills/${id}/status`, { status: target });
       toast.success(`${code} · ${ACTION_STATUS_LABEL[target]}`);
       setTarget(null);
-      setNote("");
     } catch (err) {
       toast.error("Aggiornamento non riuscito", errorMessage(err));
     }
@@ -102,14 +98,7 @@ export function KillActions({ id, code, allowed, canEdit, canDelete, forumUrl }:
           </>
         }
       >
-        <div className="flex flex-col gap-4">
-          <Field label="Nota (facoltativa)" htmlFor="st-note" hint="Es. esito del forum, motivazione dell'annullamento.">
-            <Textarea id="st-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={3} />
-          </Field>
-          <Field label="Link al topic sul forum" htmlFor="st-forum">
-            <Input id="st-forum" value={forum} onChange={(e) => setForum(e.target.value)} placeholder="https://" inputMode="url" maxLength={500} />
-          </Field>
-        </div>
+        <p className="text-[13.5px] text-bone/60">Di solito lo stato si aggiorna da solo dall'estensione quando il topic sul forum cambia.</p>
       </Modal>
 
       <Modal

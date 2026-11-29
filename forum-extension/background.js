@@ -1,17 +1,16 @@
-// Service worker: the only part of the extension that holds the token and talks to HYBRIS.
-// Content scripts can ask for a lookup or a sync of the page they run on, nothing else.
+// Service worker: the only part of the extension that holds the token, and it talks to HYBRIS
+// only. Nothing is ever sent to the forum. Content scripts can ask for a lookup, a status sync
+// or an import of the page they run on, nothing else.
 importScripts("shared.js");
 
 const FORUM_HOSTS = new Set(["zeroroleplay.it", "www.zeroroleplay.it"]);
 const STATUSES = new Set(Object.keys(HYBRIS_STATUS_LABEL));
+const KINDS = new Set(["ABBATTIMENTO", "RAPIMENTO", "ALTRO"]);
+const SEVERITIES = new Set(["GRAVE", "AGGRAVANTE", "LIEVE"]);
 
 async function settings() {
   const s = await chrome.storage.local.get(HYBRIS_DEFAULTS);
   return { ...HYBRIS_DEFAULTS, ...s, keywords: { ...HYBRIS_DEFAULTS.keywords, ...(s.keywords || {}) } };
-}
-
-function apiBase(baseUrl) {
-  return `${baseUrl.replace(/\/+$/, "")}/api`;
 }
 
 async function call(path, init = {}) {
@@ -19,7 +18,7 @@ async function call(path, init = {}) {
   if (!s.baseUrl || !s.token) return { ok: false, error: "not_configured" };
   let res;
   try {
-    res = await fetch(`${apiBase(s.baseUrl)}${path}`, {
+    res = await fetch(`${s.baseUrl.replace(/\/+$/, "")}/api${path}`, {
       ...init,
       credentials: "omit",
       headers: { Accept: "application/json", Authorization: `Bearer ${s.token}`, ...(init.body ? { "Content-Type": "application/json" } : {}) },
@@ -46,6 +45,27 @@ function isForumUrl(raw) {
   }
 }
 
+/** Keeps only the fields HYBRIS expects, with the right shapes; the page URL comes from the tab, not the message. */
+function importPayload(p, pageUrl) {
+  if (!p || typeof p !== "object") return null;
+  const motives = Array.isArray(p.motives)
+    ? p.motives
+        .filter((m) => m && typeof m.title === "string" && typeof m.videoUrl === "string" && SEVERITIES.has(m.severity))
+        .slice(0, 30)
+        .map((m) => ({ title: m.title.slice(0, 120), severity: m.severity, videoUrl: m.videoUrl.slice(0, 500) }))
+    : [];
+  if (typeof p.targetNickname !== "string" || motives.length === 0) return null;
+  return {
+    url: pageUrl,
+    targetNickname: p.targetNickname,
+    kind: KINDS.has(p.kind) ? p.kind : "ABBATTIMENTO",
+    status: STATUSES.has(p.status) ? p.status : "DA_VALUTARE",
+    title: typeof p.title === "string" ? p.title.slice(0, 200) : undefined,
+    motives,
+    candidates: Array.isArray(p.candidates) ? p.candidates.filter((c) => typeof c === "string" && /^[A-Za-z0-9_]{3,16}$/.test(c)).slice(0, 300) : [],
+  };
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // Only our own content script, running on a forum page, may use the token.
   if (sender.id !== chrome.runtime.id || !sender.tab || !isForumUrl(sender.tab.url || "")) {
@@ -62,6 +82,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     } else if (msg && msg.type === "sync" && STATUSES.has(msg.status)) {
       const title = typeof msg.title === "string" ? msg.title.slice(0, 200) : undefined;
       sendResponse(await call("/integrations/forum/sync", { method: "POST", body: JSON.stringify({ url: pageUrl, status: msg.status, title }) }));
+    } else if (msg && msg.type === "import") {
+      const payload = importPayload(msg.payload, pageUrl);
+      sendResponse(payload ? await call("/integrations/forum/import", { method: "POST", body: JSON.stringify(payload) }) : { ok: false, error: "bad_request" });
     } else {
       sendResponse({ ok: false, error: "bad_request" });
     }

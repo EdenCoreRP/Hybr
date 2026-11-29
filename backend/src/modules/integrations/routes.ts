@@ -1,20 +1,23 @@
 import { Router } from "express";
 import {
   createTokenSchema,
+  forumImportSchema,
   forumKey,
   forumLookupQuerySchema,
   forumSyncSchema,
+  type ForumImportResult,
   type ForumLookupResult,
   type ForumSyncResult,
   type IntegrationTokenItem,
 } from "@hybris/shared";
 import { prisma } from "../../lib/db.js";
-import { badRequest, conflict, notFound } from "../../lib/errors.js";
+import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
 import { idParam, iso, parseBody, parseQuery } from "../../lib/http.js";
 import { audit } from "../audit/service.js";
 import { authenticated } from "../auth/middleware.js";
-import { changeKillStatus } from "../database/kills.js";
-import { killCode } from "../database/common.js";
+import { changeKillStatus, createKillRecord } from "../database/kills.js";
+import { ACTIVE_KILL, killCode, motiveCode, targetWhere } from "../database/common.js";
+import { resolvePlayer } from "../minecraft/players.js";
 import { getActor, requirePermission } from "../rbac/service.js";
 import { newIntegrationToken, requireIntegrationToken } from "./tokens.js";
 
@@ -23,7 +26,7 @@ const MAX_ACTIVE_TOKENS = 5;
 // ---- token management (session + CSRF, mounted under /me/tokens) ----
 
 export const tokensRouter = Router();
-tokensRouter.use(authenticated, requirePermission("kills.manage"));
+tokensRouter.use(authenticated, requirePermission("kills.write"));
 
 tokensRouter.get("/", async (req, res) => {
   const rows = await prisma.integrationToken.findMany({
@@ -89,7 +92,7 @@ async function findByForumUrl(url: string) {
   });
 }
 
-integrationsRouter.get("/forum/lookup", requireIntegrationToken("forum.sync", "kills.manage"), async (req, res) => {
+integrationsRouter.get("/forum/lookup", requireIntegrationToken("forum.sync", "kills.write"), async (req, res) => {
   const { url } = parseQuery(forumLookupQuerySchema, req);
   const k = await findByForumUrl(url);
   const body: ForumLookupResult = k
@@ -98,7 +101,7 @@ integrationsRouter.get("/forum/lookup", requireIntegrationToken("forum.sync", "k
   res.json(body);
 });
 
-integrationsRouter.post("/forum/sync", requireIntegrationToken("forum.sync", "kills.manage"), async (req, res) => {
+integrationsRouter.post("/forum/sync", requireIntegrationToken("forum.sync", "kills.write"), async (req, res) => {
   const { url, status, title } = parseBody(forumSyncSchema, req);
   const k = await findByForumUrl(url);
   if (!k) {
@@ -116,4 +119,80 @@ integrationsRouter.post("/forum/sync", requireIntegrationToken("forum.sync", "ki
   });
   const body: ForumSyncResult = { matched: true, code: r.code, changed: r.changed, status: r.status, ...(r.reason ? { reason: r.reason } : {}) };
   res.json(body);
+});
+
+/**
+ * Creates motives and the request from what the extension read on a forum topic, after the
+ * member confirmed it in the extension. The extension only reads the page; nothing is sent to
+ * the forum. A motive already on file for the same player and video is reused, not duplicated.
+ */
+integrationsRouter.post("/forum/import", requireIntegrationToken("forum.sync", "kills.write"), async (req, res) => {
+  const actor = req.integration!.actor;
+  if (!actor.permissions.has("motives.write")) throw forbidden("missing_permission", "Serve il permesso di registrare motivi.");
+  const input = parseBody(forumImportSchema, req);
+
+  const existing = await findByForumUrl(input.url);
+  if (existing) {
+    const body: ForumImportResult = { created: false, reason: "already_linked", id: existing.id, code: killCode(existing.number), status: existing.status };
+    res.json(body);
+    return;
+  }
+
+  const player = await resolvePlayer(input.targetNickname);
+  const wanted = new Set(input.candidates.map((c) => c.toLowerCase()));
+  wanted.delete(player.nickname.toLowerCase());
+  const accounts = wanted.size
+    ? await prisma.minecraftAccount.findMany({ where: { user: { status: "ACTIVE", deletedAt: null } }, select: { userId: true, nickname: true } })
+    : [];
+  const participants = accounts.filter((a) => wanted.has(a.nickname.toLowerCase()));
+
+  const result = await prisma.$transaction(async (tx) => {
+    const motiveIds: string[] = [];
+    const seenVideos = new Set<string>();
+    for (const m of input.motives) {
+      if (seenVideos.has(m.videoUrl)) continue;
+      seenVideos.add(m.videoUrl);
+      const same = await tx.motive.findFirst({
+        where: { deletedAt: null, videoUrl: m.videoUrl, AND: [targetWhere(player.key, player.uuid)] },
+        select: { id: true, number: true, usages: { where: { killRecord: ACTIVE_KILL }, select: { killRecordId: true } } },
+      });
+      if (same && same.usages.length > 0) throw conflict("motive_in_use", `Il motivo ${motiveCode(same.number)} è già in un'altra richiesta.`);
+      if (same) {
+        motiveIds.push(same.id);
+        continue;
+      }
+      const created = await tx.motive.create({
+        data: {
+          targetNickname: player.nickname,
+          targetKey: player.key,
+          targetUuid: player.uuid,
+          title: m.title,
+          severity: m.severity,
+          videoUrl: m.videoUrl,
+          occurredAt: new Date(),
+          takenById: actor.id,
+          createdById: actor.id,
+        },
+        select: { id: true, number: true },
+      });
+      await audit(
+        { action: "motive.created", actorId: actor.id, targetType: "motive", targetId: created.id, meta: { code: motiveCode(created.number), target: player.nickname, severity: m.severity, title: m.title, source: "forum" }, req },
+        tx,
+      );
+      motiveIds.push(created.id);
+    }
+    return createKillRecord(tx, {
+      actorId: actor.id,
+      kind: input.kind,
+      status: input.status,
+      player,
+      participantIds: [...new Set(participants.map((p) => p.userId))],
+      motiveIds,
+      forumUrl: input.url,
+      source: "forum",
+    });
+  });
+
+  const body: ForumImportResult = { created: true, id: result.id, code: result.code, status: input.status, motives: input.motives.length, participants: participants.map((p) => p.nickname) };
+  res.status(201).json(body);
 });

@@ -31,7 +31,7 @@ export function hashIntegrationToken(token: string): string {
  * Bearer-token authentication for the forum extension. No cookies are involved, so CSRF does
  * not apply; the token is scoped, revocable, expiring, and acts with the owner's live permissions.
  */
-export function requireIntegrationToken(scope: IntegrationScope, permission: "kills.manage"): RequestHandler {
+export function requireIntegrationToken(scope: IntegrationScope, permission: "kills.write" | "kills.manage"): RequestHandler {
   return async (req, _res, next) => {
     const ip = clientIp(req) ?? "unknown";
     const header = req.get("authorization") ?? "";

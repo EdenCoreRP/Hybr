@@ -18,7 +18,8 @@
     "migrate:dev": "prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
     "test": "prisma generate && vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "build:vercel": "prisma migrate deploy && npm run build"
   },
   "dependencies": {
     "@hybris/shared": "0.1.0",

@@ -66,7 +66,7 @@ export default async function KillDetailPage({ params }: { params: Promise<{ id:
         <div className="pointer-events-none absolute -left-20 -top-28 h-72 w-72 rounded-full blur-3xl" style={{ backgroundColor: tint(ACTION_STATUS_COLOR[k.status], 0.18) }} aria-hidden="true" />
         <div className="relative grid gap-8 lg:grid-cols-[auto_minmax(0,1fr)] lg:items-center">
           <div className="justify-self-center">
-            <SkinViewer uuid={k.target.uuid} height={250} />
+            <SkinViewer uuid={k.target.uuid} name={k.target.nickname} height={250} />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
@@ -74,7 +74,6 @@ export default async function KillDetailPage({ params }: { params: Promise<{ id:
               <KindLabel kind={k.kind} />
             </div>
             <h2 className="mt-4 truncate text-[38px] font-black leading-none tracking-[-0.03em] sm:text-[48px]">{k.target.nickname}</h2>
-            {k.targetName && <p className="mt-2 text-[15px] italic text-bone/55">{k.targetName}</p>}
             {k.target.uuid && <p className="mt-2 font-mono text-[11px] text-bone/30">{k.target.uuid}</p>}
             <div className="mt-6 max-w-xl">
               {k.status === "ANNULLATA" ? (
@@ -103,7 +102,6 @@ export default async function KillDetailPage({ params }: { params: Promise<{ id:
                   <span className="ml-auto text-[11.5px] text-bone/40">{formatDateTime(m.occurredAt)}</span>
                 </div>
                 <p className="mt-2 text-[15px] font-bold">{m.title}</p>
-                {m.description && <p className="mt-1 whitespace-pre-line text-[13px] leading-relaxed text-bone/55">{m.description}</p>}
                 <div className="mt-3 flex flex-wrap items-center gap-3">
                   {m.takenBy && (
                     <span className="inline-flex items-center gap-2 text-[12px] text-bone/55">
@@ -135,7 +133,6 @@ export default async function KillDetailPage({ params }: { params: Promise<{ id:
                 <MessagesSquare className="h-4 w-4 text-blood-bright" /> Topic sul forum <ExternalLink className="ml-auto h-3.5 w-3.5 text-bone/40" />
               </a>
             )}
-            {k.notes && <p className="mt-4 whitespace-pre-line rounded-[12px] border border-line bg-black/20 px-3.5 py-3 text-[13px] leading-relaxed text-bone/65">{k.notes}</p>}
           </Section>
 
           {k.participants.length > 0 && (

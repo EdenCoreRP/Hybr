@@ -5,7 +5,7 @@ import { Link2 } from "lucide-react";
 import { NICKNAME_RE, type MotiveItem, type MotiveSeverity } from "@hybris/shared";
 import { useMutation, useSession } from "@/components/providers/SessionProvider";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Select, Textarea } from "@/components/ui/Field";
+import { Field, Input, Select } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError } from "@/lib/api";
@@ -33,7 +33,6 @@ export function MotiveModal({ open, onClose, onSaved, members, lockedTarget, edi
   const [target, setTarget] = useState("");
   const [title, setTitle] = useState("");
   const [severity, setSeverity] = useState<MotiveSeverity | null>(null);
-  const [description, setDescription] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
   const [takenById, setTakenById] = useState(session.user.id);
   const [occurredAt, setOccurredAt] = useState("");
@@ -45,7 +44,6 @@ export function MotiveModal({ open, onClose, onSaved, members, lockedTarget, edi
     setTarget(editing?.target.nickname ?? lockedTarget ?? "");
     setTitle(editing?.title ?? "");
     setSeverity(editing?.severity ?? null);
-    setDescription(editing?.description ?? "");
     setVideoUrl(editing?.videoUrl ?? "");
     setTakenById(editing?.takenBy?.id ?? session.user.id);
     setOccurredAt(toLocalInput(editing ? new Date(editing.occurredAt) : new Date()));
@@ -67,7 +65,6 @@ export function MotiveModal({ open, onClose, onSaved, members, lockedTarget, edi
       targetNickname: target.trim(),
       title: title.trim(),
       severity,
-      description: description.trim() || null,
       videoUrl: videoUrl.trim(),
       takenById,
       occurredAt: new Date(occurredAt).toISOString(),
@@ -133,9 +130,6 @@ export function MotiveModal({ open, onClose, onSaved, members, lockedTarget, edi
           <p className="mb-2 text-[12.5px] font-semibold text-bone/80">Gravità</p>
           <SeverityPicker value={severity} onChange={setSeverity} />
         </div>
-        <Field label="Descrizione" htmlFor="m-desc" className="sm:col-span-2" hint="Cosa è successo, dove, chi era presente." error={errors.description}>
-          <Textarea id="m-desc" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} rows={3} />
-        </Field>
         <Field label="Prova video" htmlFor="m-video" className="sm:col-span-2" error={errors.videoUrl} hint="Link YouTube, Medal, Streamable, Drive…">
           <Input id="m-video" icon={<Link2 />} value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="https://" inputMode="url" maxLength={500} />
         </Field>

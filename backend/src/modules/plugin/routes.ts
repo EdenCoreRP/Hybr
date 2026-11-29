@@ -5,7 +5,6 @@ import { HttpError, badRequest } from "../../lib/errors.js";
 import { parseBody } from "../../lib/http.js";
 import { audit } from "../audit/service.js";
 import { consumeLinkCode } from "../minecraft/link.js";
-import { getSetting } from "../settings/service.js";
 import { enforce } from "../../lib/rateLimit.js";
 import { requirePluginSignature } from "./hmac.js";
 
@@ -140,6 +139,3 @@ pluginRouter.get("/members/:uuid", requirePluginSignature("read"), async (req, r
   });
 });
 
-pluginRouter.get("/config", requirePluginSignature("read"), async (_req, res) => {
-  res.json({ tabPrefix: await getSetting("minecraft.tabPrefix") });
-});

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { shown } from "./Badge";
 
 /** Filter pill with optional colored dot and count, as used above lists. */
 export function Chip({ href, onClick, active = false, color, count, children }: {
@@ -15,7 +16,7 @@ export function Chip({ href, onClick, active = false, color, count, children }: 
   }`;
   const body = (
     <>
-      {color && <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />}
+      {color && <span className="h-2 w-2 rounded-full" style={{ backgroundColor: shown(color) }} aria-hidden="true" />}
       {children}
       {count !== undefined && (
         <span className={`rounded-full px-1.5 py-px text-[10.5px] font-bold tabular-nums ${active ? "bg-black/25 text-white" : "bg-white/[0.07] text-bone/60"}`}>{count}</span>

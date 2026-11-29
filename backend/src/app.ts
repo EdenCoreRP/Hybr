@@ -7,7 +7,6 @@ import { errorHandler, notFoundHandler } from "./lib/errors.js";
 import { logger } from "./lib/logger.js";
 import { clientIp } from "./lib/http.js";
 import { isLoopback, rateLimit } from "./lib/rateLimit.js";
-import { announcementsRouter } from "./modules/announcements/routes.js";
 import { auditRouter } from "./modules/audit/routes.js";
 import { originCheck } from "./modules/auth/middleware.js";
 import { authRouter } from "./modules/auth/routes.js";
@@ -22,6 +21,8 @@ import { pluginRouter } from "./modules/plugin/routes.js";
 import { profileRouter } from "./modules/profile/routes.js";
 import { rolesRouter } from "./modules/rbac/routes.js";
 import { settingsRouter } from "./modules/settings/routes.js";
+import { cronRouter } from "./modules/system/cron.js";
+import { syncPermissionCatalog } from "./modules/system/seed.js";
 
 const requestContext: RequestHandler = (req, res, next) => {
   const incoming = req.get("x-request-id");
@@ -60,12 +61,26 @@ export function createApp() {
     next();
   };
 
+  // Serverless hosts never run server.ts: keep the permission catalog in sync on the first request
+  // each instance serves (one upsert per permission, then a resolved promise).
+  let catalogReady: Promise<void> | null = null;
+  const ensureCatalog: RequestHandler = async (_req, _res, next) => {
+    catalogReady ??= syncPermissionCatalog().catch((err: unknown) => {
+      catalogReady = null;
+      throw err;
+    });
+    await catalogReady;
+    next();
+  };
+
   app.use(stripApiPrefix);
   app.use(requestContext);
   app.get("/health", async (_req, res) => {
     await prisma.$queryRaw`SELECT 1`;
     res.json({ ok: true });
   });
+  app.use("/cron", cronRouter);
+  app.use(ensureCatalog);
 
   // Signed server-to-server traffic: raw body is needed for the HMAC, no cookies involved.
   app.use("/plugin", express.json({ limit: "256kb", verify: captureRawBody }), pluginRouter);
@@ -86,7 +101,6 @@ export function createApp() {
   app.use("/members", membersRouter);
   app.use("/hierarchy", hierarchyRouter);
   app.use("/roles", rolesRouter);
-  app.use("/announcements", announcementsRouter);
   app.use("/database", databaseRouter);
   app.use("/notifications", notificationsRouter);
   app.use("/audit", auditRouter);

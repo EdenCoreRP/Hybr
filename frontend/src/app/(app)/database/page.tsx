@@ -18,7 +18,7 @@ export default async function DatabasePage() {
   return (
     <div>
       <PageHeader eyebrow="Archivio riservato" title="Database" description="Richieste di abbattimento, motivi raccolti sui giocatori e documenti interni." />
-      <div className="grid gap-6 md:grid-cols-3">
+      <div className="stagger grid gap-6 md:grid-cols-3">
         <FolderCard
           href="/database/abbattimenti"
           title="Abbattimenti"

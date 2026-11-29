@@ -1,83 +1,82 @@
 # HYBRIS
 
-Private management panel for a Minecraft roleplay organisation. Backend + Paper plugin shipped here; Next.js frontend is the next module.
+Portale privato dell'organizzazione: membri e gerarchia, database (abbattimenti, motivi, documenti), warn, profili con skin 3D e un'estensione che legge i topic del forum e propone di importarli.
 
-## Layout
+## Struttura
 
 ```
-hybris/
-  backend/            Node + TS + Express + Prisma REST API
-  minecraft-plugin/   Paper plugin (Java 21) linking accounts + presence
-  docker-compose.yml  Postgres 17
-  .env.example
+shared/           tipi, schemi Zod e permessi usati da backend e frontend
+backend/          API Express + Prisma (PostgreSQL) — servizio "backend" su Vercel
+frontend/         Next.js — servizio "frontend" su Vercel
+forum-extension/  estensione Chrome/Edge (sola lettura del forum), impacchettata nel sito
+bootstrap/        account iniziali (accounts.json: privato, mai nel repository)
+vercel.json       servizi, rewrite /api → backend, cron giornalieri
 ```
 
-## Requirements
+## Sviluppo locale
 
-- Node 20+ (tested on 26)
-- Java 21+ for the plugin
-- Docker (or a local Postgres 17)
-- Paper 1.21+ server
+Requisiti: Node 22+.
 
-## Install
-
-```bash
-cp .env.example .env
-# fill SESSION_SECRET, PLUGIN_API_SECRET, BOOTSTRAP_ACCOUNTS
-docker compose up -d postgres
-
-cd backend
+```powershell
+copy .env.example .env        # poi genera i segreti (vedi i commenti nel file)
 npm install
-npx prisma migrate dev --name init
-npm run bootstrap     # creates seeded roles + bootstrap accounts
-npm run dev           # API on :4000
+npm run db:local               # PostgreSQL locale su :5432, nessun Docker
+npm run migrate:deploy -w @hybris/backend
+npm run bootstrap -w @hybris/backend
+npm run dev:backend            # API su :4000
+npm run dev:frontend           # sito su :3000
 ```
 
-Plugin:
+`npm test` esegue i test del backend (database di test separato) e dell'estensione. `npm run typecheck` e `npm run build` controllano tutto.
 
-```bash
-cd minecraft-plugin
-mvn package
-# target/hybris-plugin-*.jar -> server plugins/
-# edit plugins/HybrisPlugin/config.yml with backend URL + key id + secret
+## Pubblicare su Vercel
+
+Il progetto usa i **servizi** di Vercel (`vercel.json`): un solo progetto, il frontend su `/` e il backend su `/api`.
+
+### 1. Database
+
+1. Progetto su Vercel → **Storage** → **Create Database** → **Neon (Postgres)** → collegalo al progetto per *Production* (e *Preview* se vuoi le anteprime).
+2. Neon aggiunge da solo `DATABASE_URL` (con pooling, usata dall'app) e `DATABASE_URL_UNPOOLED` (diretta, usata per le migrazioni). Non serve altro.
+3. Consigliato: nelle impostazioni dell'integrazione Neon attiva i *branch per le Preview*, così le anteprime non toccano il database vero.
+
+### 2. Variabili d'ambiente
+
+Progetto → **Settings** → **Environment Variables** (Production):
+
+| Variabile | Valore |
+| --- | --- |
+| `SESSION_SECRET` | `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
+| `DATA_ENCRYPTION_KEY` | `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+| `CRON_SECRET` | `node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"` |
+| `APP_ORIGINS` | solo se usi un dominio tuo, es. `https://hybris.tuodominio.it` |
+
+I domini `*.vercel.app` del progetto sono già autorizzati. `BACKEND_INTERNAL_URL` la imposta Vercel tramite il binding in `vercel.json`.
+
+### 3. Deploy
+
+Collega il repository GitHub al progetto (o `vercel --prod`). La build del backend esegue `prisma migrate deploy`, quindi il database viene creato e aggiornato a ogni deploy.
+
+### 4. Account
+
+Una sola volta, dal tuo PC, crea gerarchia e account nel database di produzione. Copia `DATABASE_URL_UNPOOLED` da Vercel (Settings → Environment Variables) e:
+
+```powershell
+$env:DATABASE_URL = "incolla-qui-DATABASE_URL_UNPOOLED"
+npm run bootstrap -w @hybris/backend
+Remove-Item Env:DATABASE_URL
 ```
 
-## Auth
+Legge `bootstrap/accounts.json` (username, grado, Minecraft, Telegram, password temporanea). Gli account già esistenti vengono saltati, quindi rilanciarlo è sicuro. Al primo accesso ognuno deve cambiare password. Poi conserva il file in un posto sicuro o eliminalo.
 
-- Argon2id hashed passwords (nothing in plaintext, anywhere).
-- Server-side sessions, cookie `hybris_sid`, HttpOnly + Secure in prod + SameSite=Lax.
-- Session id rotated on login. Logout revokes server-side.
-- CSRF double-submit token on state-changing endpoints.
-- Rate limit on `/auth/login` + `/plugin/*`.
-- Optional TOTP (RFC 6238, 30s step, 6 digits).
-- First login forces password change (`must_change_password`).
+### 5. Estensione forum
 
-## RBAC
+Nel sito: Profilo → Estensione forum → scarica, carica in `chrome://extensions` (modalità sviluppatore), genera il token e incollalo nelle opzioni insieme all'indirizzo del sito (`https://<progetto>.vercel.app`).
 
-Roles + permissions in DB. `roles` seeded on bootstrap with: Fondatore, Direzione, Amministratore, Responsabile, Membro. Permissions are strings (`members.read`, `members.update`, `role.assign`, `announcements.write`, `audit.read`, `admin.config`, `plugin.sync`). A user gets permissions via their roles (`user_roles`) or direct grants (`user_permissions`). Backend checks `requirePermission()` on every mutation — do not trust the frontend.
+### Note
 
-## Minecraft linking
+- I cron (`/api/cron/retention` e `/api/cron/name-sync`) girano una volta al giorno, compatibili con il piano Hobby.
+- Il limite di tentativi di login è per istanza; il blocco dopo troppi tentativi falliti è invece salvato nel database e vale ovunque.
 
-1. User POSTs `/me/minecraft/link/start` with their nick. Backend resolves UUID via Mojang, generates a 6-char code, stores it with `expiresAt = now + 5m`.
-2. In-game: `/hybris link <CODE>`. Plugin POSTs `/plugin/link/consume` signed with HMAC + timestamp + nonce.
-3. Backend validates: code exists, not consumed, not expired, UUID matches. Associates UUID with user. One UUID → one user.
+## Sicurezza in breve
 
-## Plugin auth
-
-Every plugin request carries:
-
-```
-X-Hybris-Key: paper-main
-X-Hybris-Timestamp: 1764300000
-X-Hybris-Nonce: 7d2c...
-X-Hybris-Sig: base64( HMAC-SHA256( secret, timestamp + "\n" + nonce + "\n" + method + "\n" + path + "\n" + sha256(body) ) )
-```
-
-Nonces cached for `2 * skew` seconds; replay rejected. Skew default 30s.
-
-## What's not here yet
-
-- Next.js frontend (login + dashboard + members + hierarchy + announcements). Next module.
-- Automated test suite (planned under `backend/tests/`).
-- Production Dockerfile for backend (dev runs via `tsx watch`).
-"# HybrisTesting" 
+Password Argon2id, sessioni lato server (cookie HttpOnly/Secure), CSRF, controllo Origin, 2FA TOTP opzionale, permessi verificati dal backend su ogni richiesta, registro attività non modificabile. Nessuna registrazione pubblica: gli account li crea solo chi ha il permesso, con password temporanea mostrata una volta.

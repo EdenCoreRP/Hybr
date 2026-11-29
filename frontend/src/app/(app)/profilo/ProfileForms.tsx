@@ -3,30 +3,35 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, Copy, LogOut, MonitorSmartphone, ShieldCheck, ShieldOff, Unlink } from "lucide-react";
-import { PASSWORD_MIN, type ActiveSession, type LinkStatus, type StartLinkResponse, type TotpSetupResponse } from "@hybris/shared";
+import { PASSWORD_MIN, TELEGRAM_RE, type ActiveSession, type LinkStatus, type StartLinkResponse, type TotpSetupResponse } from "@hybris/shared";
 import { SkinHead } from "@/components/minecraft/SkinHead";
 import { useMutation } from "@/components/providers/SessionProvider";
 import { Button } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { Field, Input, Textarea } from "@/components/ui/Field";
+import { cleanTelegram, TelegramField } from "@/components/ui/TelegramField";
 import { RelativeTime } from "@/components/ui/RelativeTime";
 import { useToast } from "@/components/ui/Toast";
 import { errorMessage } from "@/lib/api";
 import { describeUserAgent, formatDate, formatTime } from "@/lib/format";
 
-export function ProfileForm({ displayName, about }: { displayName: string; about: string | null }) {
+export function ProfileForm({ displayName, about, telegram }: { displayName: string; about: string | null; telegram: string | null }) {
   const mutate = useMutation();
   const toast = useToast();
   const [name, setName] = useState(displayName);
   const [bio, setBio] = useState(about ?? "");
+  const [tg, setTg] = useState(telegram ?? "");
   const [busy, setBusy] = useState(false);
-  const dirty = name.trim() !== displayName || bio.trim() !== (about ?? "");
+  const tgClean = cleanTelegram(tg);
+  const tgValid = tgClean === "" || TELEGRAM_RE.test(tgClean);
+  const dirty = name.trim() !== displayName || bio.trim() !== (about ?? "") || tgClean !== (telegram ?? "");
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (!tgValid) return;
     setBusy(true);
     try {
-      await mutate("PATCH", "/me/profile", { displayName: name.trim(), about: bio.trim() || null });
+      await mutate("PATCH", "/me/profile", { displayName: name.trim(), about: bio.trim() || null, telegram: tgClean });
       toast.success("Profilo aggiornato");
     } catch (err) {
       toast.error("Salvataggio non riuscito", errorMessage(err));
@@ -39,10 +44,11 @@ export function ProfileForm({ displayName, about }: { displayName: string; about
       <Field label="Nome visualizzato" htmlFor="p-name">
         <Input id="p-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={48} />
       </Field>
+      <TelegramField id="p-tg" value={tg} onChange={setTg} />
       <Field label="Presentazione" htmlFor="p-about" hint={`${bio.length}/500`}>
         <Textarea id="p-about" value={bio} onChange={(e) => setBio(e.target.value)} maxLength={500} rows={3} />
       </Field>
-      <Button type="submit" variant="primary" loading={busy} disabled={!dirty || name.trim().length < 2} className="self-start">
+      <Button type="submit" variant="primary" loading={busy} disabled={!dirty || name.trim().length < 2 || !tgValid} className="self-start">
         Salva
       </Button>
     </form>

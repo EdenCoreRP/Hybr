@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Users } from "lucide-react";
 import type { MemberRow, Paginated, RoleDetail } from "@hybris/shared";
 import { PlayerCard } from "@/components/minecraft/PlayerCard";
-import { GradeBadge, StatusBadge } from "@/components/ui/Badge";
+import { GradeBadge, StatusBadge, WarnBadge } from "@/components/ui/Badge";
 import { Chip } from "@/components/ui/Chip";
 import { AccessDenied, EmptyState, PageHeader, StatTile } from "@/components/ui/Layout";
 import { Pagination } from "@/components/ui/Pagination";
@@ -22,7 +22,6 @@ export default async function MembersPage({ searchParams }: { searchParams: SP }
   const params: Params = {
     q: firstParam(sp.q),
     gradeId: firstParam(sp.gradeId),
-    status: firstParam(sp.status),
   };
   const page = Math.max(1, Number(firstParam(sp.page) ?? "1") || 1);
 
@@ -36,6 +35,7 @@ export default async function MembersPage({ searchParams }: { searchParams: SP }
   const grades = (roles ?? []).filter((r) => r.kind === "GRADE");
   const myRank = session.user.rank ?? Number.MAX_SAFE_INTEGER;
   const assignable = grades.filter((g) => g.rank > myRank);
+  const canAdd = session.permissions.includes("account.manage") && assignable.length > 0;
   const active = linked?.items ?? [];
   // Online status only exists when a server plugin reports presence; without it, show nothing rather than "offline".
   const presenceKnown = active.some((m) => m.minecraft?.lastSeenAt);
@@ -47,10 +47,10 @@ export default async function MembersPage({ searchParams }: { searchParams: SP }
         eyebrow="Organico"
         title="Membri"
         description="Tutti i membri di HYBRIS con il loro account Minecraft."
-        actions={session.permissions.includes("account.manage") && assignable.length > 0 ? <CreateMemberButton grades={assignable} /> : undefined}
+        actions={canAdd ? <CreateMemberButton grades={assignable} /> : undefined}
       />
 
-      <div className="mb-6 flex flex-wrap gap-3">
+      <div className="stagger mb-6 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-3">
         <StatTile label="Membri attivi" value={active.length} active />
         <StatTile label="Collegati a MC" value={active.filter((m) => m.minecraft).length} color="#C1121F" />
         {presenceKnown && <StatTile label="Online ora" value={active.filter((m) => m.minecraft?.online).length} color="#E5383B" />}
@@ -68,29 +68,27 @@ export default async function MembersPage({ searchParams }: { searchParams: SP }
               {g.name}
             </Chip>
           ))}
-          {session.permissions.includes("account.manage") && (
-            <>
-              <span className="mx-1 hidden h-6 w-px self-center bg-line sm:block" aria-hidden="true" />
-              <Chip href={withParams(base, { ...params, status: params.status === "SUSPENDED" ? undefined : "SUSPENDED", page: undefined })} active={params.status === "SUSPENDED"}>
-                Sospesi
-              </Chip>
-            </>
-          )}
         </div>
       </div>
 
       {list.items.length === 0 ? (
         <EmptyState icon={<Users />} title="Nessun membro corrisponde ai filtri." description="Modifica la ricerca o rimuovi i filtri attivi." />
       ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+        <ul className="stagger grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           {list.items.map((m) => (
             <li key={m.id}>
               <PlayerCard href={`/membri/${m.id}`} uuid={m.minecraft?.uuid} nickname={m.minecraft?.nickname ?? m.displayName} subtitle={m.minecraft ? m.displayName : "Account MC non collegato"} dim={m.status !== "ACTIVE"}>
                 <GradeBadge grade={m.grade} size="sm" />
+                <WarnBadge count={m.activeWarns} />
                 {m.status !== "ACTIVE" ? <StatusBadge status={m.status} /> : m.minecraft && presenceKnown ? <StatusDot online={m.minecraft.online} label /> : null}
               </PlayerCard>
             </li>
           ))}
+          {canAdd && (
+            <li>
+              <CreateMemberButton grades={assignable} defaultGradeId={assignable.find((g) => g.id === params.gradeId)?.id} variant="tile" />
+            </li>
+          )}
         </ul>
       )}
       <Pagination page={list.page} pageSize={list.pageSize} total={list.total} basePath={base} params={params} />

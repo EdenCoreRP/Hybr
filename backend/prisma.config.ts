@@ -12,7 +12,9 @@ export default defineConfig({
   migrations: {
     path: "prisma/migrations",
   },
+  // Migrations need a direct connection; the app itself can use a pooled DATABASE_URL (Vercel, Neon, Supabase).
+  // Neon's Vercel integration provides the direct one as DATABASE_URL_UNPOOLED.
   datasource: {
-    url: process.env.DATABASE_URL ?? "",
+    url: process.env.DIRECT_DATABASE_URL ?? process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL ?? "",
   },
 });

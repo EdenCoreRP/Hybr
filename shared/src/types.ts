@@ -2,7 +2,6 @@ import type { PermissionKey } from "./permissions.js";
 
 export type MemberStatus = "ACTIVE" | "SUSPENDED" | "REMOVED";
 export type RoleKind = "GRADE" | "ASSIGNMENT";
-export type AnnouncementKind = "OFFICIAL" | "ALERT" | "NEWS";
 export type NotificationKind = "ANNOUNCEMENT" | "GRADE" | "ACCOUNT" | "SECURITY" | "MINECRAFT" | "DATABASE";
 export type GradeChange = "PROMOTION" | "DEMOTION" | "ASSIGNED" | "REMOVED" | "LATERAL";
 
@@ -60,14 +59,28 @@ export type MemberRow = {
   id: string;
   username: string;
   displayName: string;
+  /** Telegram username without "@", links to https://t.me/<telegram>. */
+  telegram: string | null;
   status: MemberStatus;
   grade: RoleRef | null;
   joinedAt: string;
   lastLoginAt: string | null;
   minecraft: MinecraftSummary | null;
+  activeWarns: number;
+};
+
+export type WarnType = "INATTIVITA";
+
+export type WarnItem = {
+  id: string;
+  type: WarnType;
+  createdAt: string;
+  issuedBy: { id: string; displayName: string } | null;
+  revokedAt: string | null;
 };
 
 export type MemberProfile = MemberRow & {
+  warns: WarnItem[];
   about: string | null;
   createdAt: string;
   totpEnabled: boolean;
@@ -98,20 +111,6 @@ export type AuditEntry = {
   ip: string | null;
   createdAt: string;
   actor: { id: string; displayName: string; username: string } | null;
-};
-
-export type Announcement = {
-  id: string;
-  kind: AnnouncementKind;
-  title: string;
-  body: string;
-  pinned: boolean;
-  audienceRank: number | null;
-  createdAt: string;
-  updatedAt: string;
-  editedAt: string | null;
-  author: { id: string; displayName: string; minecraftUuid: string | null } | null;
-  canEdit: boolean;
 };
 
 export type NotificationItem = {
@@ -147,17 +146,14 @@ export type LoginRecord = {
 export type DashboardData = {
   welcome: string;
   stats: {
-    totalMembers: number;
-    onlineMembers: number;
-    linkedMembers: number;
-    grades: number;
+    members: number;
+    linked: number;
+    openKills: number | null;
+    freeMotives: number | null;
   };
-  server: ServerStatusInfo;
-  announcements: Announcement[];
-  activity: AuditEntry[];
-  myLogins: LoginRecord[];
-  orgLogins: LoginRecord[] | null;
-  notifications: NotificationItem[];
+  recentKills: KillRecordSummary[] | null;
+  myWarns: number;
+  extension: { tokens: number; lastUsedAt: string | null } | null;
 };
 
 export type HierarchyGrade = RoleRef & {
@@ -233,7 +229,6 @@ export type MotiveItem = {
   code: string;
   target: PlayerRef;
   title: string;
-  description: string | null;
   severity: MotiveSeverity;
   videoUrl: string;
   occurredAt: string;
@@ -268,7 +263,6 @@ export type KillRecordSummary = {
   kind: ActionKind;
   status: ActionStatus;
   target: PlayerRef;
-  targetName: string | null;
   motiveCount: number;
   bySeverity: SeverityCounts;
   participants: PersonRef[];
@@ -279,7 +273,6 @@ export type KillRecordSummary = {
 
 export type KillRecordDetail = KillRecordSummary & {
   forumUrl: string | null;
-  notes: string | null;
   motives: MotiveItem[];
   history: KillStatusEntry[];
   executedAt: string | null;
@@ -348,3 +341,7 @@ export type ForumLookupResult =
 export type ForumSyncResult =
   | { matched: false }
   | { matched: true; code: string; changed: boolean; status: ActionStatus; reason?: "same_status" | "final_status" | "invalid_transition" };
+
+export type ForumImportResult =
+  | { created: true; id: string; code: string; status: ActionStatus; motives: number; participants: string[] }
+  | { created: false; reason: "already_linked"; id: string; code: string; status: ActionStatus };

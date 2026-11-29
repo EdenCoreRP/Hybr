@@ -11,12 +11,14 @@
   },
   "scripts": {
     "build:shared": "npm run build -w @hybris/shared",
-    "build": "npm run build:shared && npm run build -w @hybris/backend && npm run build -w @hybris/frontend",
+    "build": "npm run build:shared && npm run build -w @hybris/backend && npm run pack:extension && npm run build -w @hybris/frontend",
     "typecheck": "npm run build:shared && npm run typecheck -w @hybris/backend && npm run typecheck -w @hybris/frontend",
     "db:local": "npm run db:local -w @hybris/backend",
     "dev:backend": "npm run dev -w @hybris/backend",
     "dev:frontend": "npm run dev -w @hybris/frontend",
-    "test": "npm run build:shared && npm run test -w @hybris/backend"
+    "test": "npm run build:shared && npm run test -w @hybris/backend && npm run test:extension",
+    "pack:extension": "node scripts/pack-extension.mjs",
+    "test:extension": "node --test forum-extension/tests"
   },
   "allowScripts": {
     "prisma@7.10.1": true,

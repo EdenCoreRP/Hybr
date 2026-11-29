@@ -19,52 +19,58 @@ describe("server-side permission checks", () => {
       m.agent.get("/roles/permissions"),
       m.agent.get("/settings"),
       mutate(m, "post", "/members").send({ username: "abc.def", displayName: "Abc", gradeId: await gradeId("Membro") }),
-      mutate(m, "post", `/members/${victim.id}/grade`).send({ gradeId: await gradeId("Fondatore") }),
-      mutate(m, "post", `/members/${victim.id}/status`).send({ status: "SUSPENDED" }),
+      mutate(m, "post", `/members/${victim.id}/grade`).send({ gradeId: await gradeId("Boss") }),
+      mutate(m, "post", `/members/${victim.id}/status`).send({ status: "REMOVED" }),
+      mutate(m, "post", `/members/${victim.id}/warns`).send({}),
       mutate(m, "put", `/members/${victim.id}/permissions`).send({ permissions: ["audit.read"] }),
       mutate(m, "post", "/roles").send({ name: "Hack", kind: "GRADE", rank: 99, color: "#000000", permissions: [] }),
       mutate(m, "put", "/settings/org.motto").send({ value: "pwned" }),
-      mutate(m, "post", "/announcements").send({ kind: "NEWS", title: "Ciao a tutti", body: "x" }),
+      m.agent.get("/hierarchy"),
+      m.agent.get("/database/overview"),
+      m.agent.get("/database/kills"),
+      m.agent.get("/database/motives"),
+      mutate(m, "post", "/database/motives").send({}),
+      mutate(m, "post", "/me/tokens").send({ name: "Estensione" }),
     ]);
     for (const r of checks) expect(r.status).toBe(403);
   });
 
-  it("an Amministratore promotes below their grade and the change is recorded", async () => {
-    const admin = await createUser({ grade: "Amministratore" });
+  it("a Vice Boss promotes below their grade and the change is recorded", async () => {
+    const admin = await createUser({ grade: "Vice Boss" });
     const s = await login(admin);
     const m = await createUser({ grade: "Membro" });
-    const r = await mutate(s, "post", `/members/${m.id}/grade`).send({ gradeId: await gradeId("Responsabile"), reason: "merito" });
+    const r = await mutate(s, "post", `/members/${m.id}/grade`).send({ gradeId: await gradeId("Gestione"), reason: "merito" });
     expect(r.status).toBe(200);
     expect(r.body.change).toBe("PROMOTION");
     const hist = await prisma.roleHistory.findFirstOrThrow({ where: { subjectId: m.id }, orderBy: { createdAt: "desc" } });
-    expect(hist).toMatchObject({ change: "PROMOTION", fromRoleName: "Membro", toRoleName: "Responsabile", actorId: admin.id, reason: "merito" });
+    expect(hist).toMatchObject({ change: "PROMOTION", fromRoleName: "Membro", toRoleName: "Gestione", actorId: admin.id, reason: "merito" });
     expect(await prisma.notification.count({ where: { userId: m.id, kind: "GRADE" } })).toBe(1);
     expect(await prisma.auditLog.count({ where: { action: "member.grade_changed", targetId: m.id } })).toBe(1);
   });
 
   it("blocks promotion to the actor's own grade or above", async () => {
-    const s = await login(await createUser({ grade: "Amministratore" }));
+    const s = await login(await createUser({ grade: "Vice Boss" }));
     const m = await createUser({ grade: "Membro" });
-    for (const g of ["Amministratore", "Direzione", "Fondatore"]) {
+    for (const g of ["Vice Boss", "Boss"]) {
       const r = await mutate(s, "post", `/members/${m.id}/grade`).send({ gradeId: await gradeId(g) });
       expect(r.status).toBe(403);
     }
   });
 
   it("blocks self-management and touching equal or higher grades", async () => {
-    const admin = await createUser({ grade: "Amministratore" });
+    const admin = await createUser({ grade: "Vice Boss" });
     const s = await login(admin);
-    const peer = await createUser({ grade: "Amministratore" });
-    const boss = await createUser({ grade: "Direzione" });
+    const peer = await createUser({ grade: "Vice Boss" });
+    const boss = await createUser({ grade: "Boss" });
     const self = await mutate(s, "post", `/members/${admin.id}/grade`).send({ gradeId: await gradeId("Membro") });
     expect(self.status).toBe(403);
     expect(self.body.error).toBe("self_management");
-    expect((await mutate(s, "post", `/members/${peer.id}/status`).send({ status: "SUSPENDED" })).status).toBe(403);
+    expect((await mutate(s, "post", `/members/${peer.id}/status`).send({ status: "REMOVED" })).status).toBe(403);
     expect((await mutate(s, "patch", `/members/${boss.id}`).send({ displayName: "Renamed" })).status).toBe(403);
   });
 
   it("permissions can only be granted by holders, never to oneself", async () => {
-    const admin = await createUser({ grade: "Amministratore" });
+    const admin = await createUser({ grade: "Vice Boss" });
     await grantDirect(admin.id, "permission.manage");
     const s = await login(admin);
     const m = await createUser({ grade: "Membro" });
@@ -82,7 +88,7 @@ describe("server-side permission checks", () => {
   });
 
   it("roles cannot be created or moved above the actor", async () => {
-    const f = await login(await createUser({ grade: "Fondatore" }));
+    const f = await login(await createUser({ grade: "Boss" }));
     expect((await mutate(f, "post", "/roles").send({ name: "Sopra", kind: "GRADE", rank: 5, color: "#111111", permissions: [] })).status).toBe(403);
     const ok = await mutate(f, "post", "/roles").send({ name: `Recluta ${Date.now()}`, kind: "GRADE", rank: 60 + (Date.now() % 1000), color: "#242424", permissions: ["dashboard.view"] });
     expect(ok.status).toBe(201);
@@ -93,8 +99,8 @@ describe("server-side permission checks", () => {
   });
 
   it("account creation: no grade at or above the creator, temporary password, forced change", async () => {
-    const s = await login(await createUser({ grade: "Amministratore" }));
-    const tooHigh = await mutate(s, "post", "/members").send({ username: `new.${Date.now()}`, displayName: "Nuovo", gradeId: await gradeId("Direzione") });
+    const s = await login(await createUser({ grade: "Vice Boss" }));
+    const tooHigh = await mutate(s, "post", "/members").send({ username: `new.${Date.now()}`, displayName: "Nuovo", gradeId: await gradeId("Vice Boss") });
     expect(tooHigh.status).toBe(403);
     const created = await mutate(s, "post", "/members").send({ username: `new.${Date.now()}`, displayName: "Nuovo", gradeId: await gradeId("Membro") });
     expect(created.status).toBe(201);
@@ -104,12 +110,12 @@ describe("server-side permission checks", () => {
     expect(row.passwordHash).not.toContain(created.body.temporaryPassword);
   });
 
-  it("suspending a member revokes their sessions immediately", async () => {
-    const s = await login(await createUser({ grade: "Direzione" }));
+  it("removing a member revokes their sessions immediately", async () => {
+    const s = await login(await createUser({ grade: "Boss" }));
     const m = await createUser({ grade: "Membro" });
     const ms = await login(m);
     expect((await ms.agent.get("/dashboard")).status).toBe(200);
-    expect((await mutate(s, "post", `/members/${m.id}/status`).send({ status: "SUSPENDED", reason: "test" })).status).toBe(200);
+    expect((await mutate(s, "post", `/members/${m.id}/status`).send({ status: "REMOVED", reason: "test" })).status).toBe(200);
     expect((await ms.agent.get("/dashboard")).status).toBe(401);
   });
 });

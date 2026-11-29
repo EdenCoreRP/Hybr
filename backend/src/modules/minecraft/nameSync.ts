@@ -29,7 +29,12 @@ async function renameEverywhere(uuid: string, name: string) {
  * Follows renames: every known UUID is looked up on Mojang and the stored nickname updated.
  * Records saved while Mojang was unreachable (no UUID yet) get their UUID filled in by name.
  */
-export async function syncMinecraftNames(maxLookups = 300): Promise<{ checked: number; renamed: number; resolved: number }> {
+export async function syncMinecraftNames(
+  opts: { maxLookups?: number; budgetMs?: number } = {},
+): Promise<{ checked: number; renamed: number; resolved: number }> {
+  const maxLookups = opts.maxLookups ?? 300;
+  const deadline = Date.now() + (opts.budgetMs ?? Number.POSITIVE_INFINITY);
+  const outOfBudget = (checked: number) => checked >= maxLookups || Date.now() >= deadline;
   if (!env.MINECRAFT_ONLINE_MODE) return { checked: 0, renamed: 0, resolved: 0 };
   const [accounts, motiveUuids, killUuids, unresolvedMotives, unresolvedKills] = await Promise.all([
     prisma.minecraftAccount.findMany({ select: { uuid: true, nickname: true } }),
@@ -46,8 +51,9 @@ export async function syncMinecraftNames(maxLookups = 300): Promise<{ checked: n
   let checked = 0;
   let renamed = 0;
   let resolved = 0;
-  for (const [uuid, stored] of known) {
-    if (checked >= maxLookups) break;
+  const order = [...known].sort(() => Math.random() - 0.5);
+  for (const [uuid, stored] of order) {
+    if (outOfBudget(checked)) break;
     checked++;
     try {
       const profile = await fetchSessionProfile(uuid);
@@ -61,9 +67,9 @@ export async function syncMinecraftNames(maxLookups = 300): Promise<{ checked: n
     await sleep(DELAY_MS);
   }
 
-  const keys = [...new Set([...unresolvedMotives, ...unresolvedKills].map((r) => r.targetKey))];
+  const keys = [...new Set([...unresolvedMotives, ...unresolvedKills].map((r) => r.targetKey))].sort(() => Math.random() - 0.5);
   for (const key of keys) {
-    if (checked >= maxLookups) break;
+    if (outOfBudget(checked)) break;
     checked++;
     try {
       const p = await lookupProfileByName(key);

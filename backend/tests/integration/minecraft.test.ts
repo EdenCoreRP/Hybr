@@ -115,7 +115,7 @@ describe("account linking through the Paper plugin", () => {
     const start = await mutate(ms, "post", "/me/minecraft/link").send({ nickname });
     await signed("POST", "/plugin/link/consume", { code: start.body.code, uuid: start.body.uuid, nickname }).req;
     expect((await mutate(ms, "delete", "/me/minecraft")).status).toBe(403);
-    const boss = await login(await createUser({ grade: "Direzione" }));
+    const boss = await login(await createUser({ grade: "Vice Boss" }));
     expect((await mutate(boss, "post", `/members/${m.id}/minecraft/unlink`).send({})).status).toBe(400);
     expect((await mutate(boss, "post", `/members/${m.id}/minecraft/unlink`).send({ reason: "cambio account" })).status).toBe(204);
     expect(await prisma.minecraftAccount.findUnique({ where: { userId: m.id } })).toBeNull();
@@ -142,8 +142,8 @@ describe("presence sync", () => {
     expect(acc).toMatchObject({ online: true, nickname: renamed, playtimeSeconds: 3600 });
     expect(await prisma.auditLog.count({ where: { action: "minecraft.nickname_changed", targetId: u.id } })).toBe(1);
 
-    const dash = await s.agent.get("/dashboard");
-    expect(dash.body.server).toMatchObject({ online: true, playerCount: 1, maxPlayers: 100 });
+    const server = await s.agent.get("/dashboard/server");
+    expect(server.body).toMatchObject({ online: true, playerCount: 1, maxPlayers: 100 });
 
     await signed("POST", "/plugin/heartbeat", { server: { maxPlayers: 100 }, players: [] }).req;
     acc = await prisma.minecraftAccount.findUniqueOrThrow({ where: { userId: u.id } });
@@ -160,7 +160,7 @@ describe("presence sync", () => {
     expect((await request(getApp()).get(`/minecraft/skins/${offlineUuid("NotLinked")}`)).status).toBe(401);
     const noPerms = await login(await createUser({ grade: null }));
     expect((await noPerms.agent.get(`/minecraft/skins/${offlineUuid("NotLinked")}`)).status).toBe(403);
-    const s = await login(await createUser());
+    const s = await login(await createUser({ grade: "Gestione" }));
     // Offline mode in tests: no Mojang fetch, so an unknown player has no cached skin.
     expect((await s.agent.get(`/minecraft/skins/${offlineUuid("NotLinked")}`)).status).toBe(404);
     expect((await s.agent.get("/minecraft/skins/not-a-uuid")).status).toBe(400);

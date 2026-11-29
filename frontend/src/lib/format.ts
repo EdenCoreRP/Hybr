@@ -4,7 +4,6 @@ const TZ = "Europe/Rome";
 const dateTime = new Intl.DateTimeFormat("it-IT", { timeZone: TZ, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const dateOnly = new Intl.DateTimeFormat("it-IT", { timeZone: TZ, day: "2-digit", month: "short", year: "numeric" });
 const timeOnly = new Intl.DateTimeFormat("it-IT", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
-const inputDate = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
 
 export function formatDateTime(iso: string | null | undefined): string {
   return iso ? dateTime.format(new Date(iso)) : "—";
@@ -16,11 +15,6 @@ export function formatDate(iso: string | null | undefined): string {
 
 export function formatTime(iso: string | null | undefined): string {
   return iso ? timeOnly.format(new Date(iso)) : "—";
-}
-
-/** YYYY-MM-DD in the organisation's time zone, for <input type="date">. */
-export function toDateInput(iso: string | null | undefined): string {
-  return iso ? inputDate.format(new Date(iso)) : "";
 }
 
 export function relative(iso: string | null | undefined, now = Date.now()): string {
@@ -41,10 +35,6 @@ export function formatPlaytime(seconds: number | null | undefined): string {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   return h > 0 ? `${h} h ${m} min` : `${m} min`;
-}
-
-export function shortUuid(uuid: string): string {
-  return `${uuid.slice(0, 8)}…${uuid.slice(-4)}`;
 }
 
 export function initials(name: string): string {

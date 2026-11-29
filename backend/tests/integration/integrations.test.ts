@@ -3,11 +3,14 @@ import request from "supertest";
 import { beforeAll, describe, expect, it } from "vitest";
 import { forumKey } from "@hybris/shared";
 import { prisma } from "../../src/lib/db.js";
+import { hashIntegrationToken } from "../../src/modules/integrations/tokens.js";
 import { createUser, ensureSeeded, getApp, login, mutate, type Session } from "../helpers/factory.js";
 
 beforeAll(ensureSeeded);
 
 const nick = () => `F${crypto.randomBytes(5).toString("hex")}`;
+// A well-formed token inserted straight into the database, for a member who could never create one.
+const FORGED = `hyb_${"a".repeat(43)}`;
 
 async function requestWithForum(s: Session, url: string) {
   const target = nick();
@@ -42,7 +45,7 @@ describe("integration tokens", () => {
     const member = await login(await createUser({ grade: "Membro" }));
     expect((await mutate(member, "post", "/me/tokens").send({ name: "Estensione" })).status).toBe(403);
 
-    const bossUser = await createUser({ grade: "Direzione" });
+    const bossUser = await createUser({ grade: "Vice Boss" });
     const boss = await login(bossUser);
     const created = await mutate(boss, "post", "/me/tokens").send({ name: "Chrome di casa" });
     expect(created.status).toBe(201);
@@ -57,7 +60,7 @@ describe("integration tokens", () => {
   });
 
   it("syncs a request's status from the forum page it is linked to", async () => {
-    const boss = await login(await createUser({ grade: "Direzione" }));
+    const boss = await login(await createUser({ grade: "Vice Boss" }));
     const url = `https://zeroroleplay.it/forum/discussioni/richiesta-${crypto.randomBytes(3).toString("hex")}`;
     const kill = await requestWithForum(boss, url);
     const { body: tok } = await mutate(boss, "post", "/me/tokens").send({ name: "Estensione" });
@@ -86,7 +89,7 @@ describe("integration tokens", () => {
   });
 
   it("rejects missing, malformed, revoked and expired tokens, and owners who lost the permission", async () => {
-    const bossUser = await createUser({ grade: "Direzione" });
+    const bossUser = await createUser({ grade: "Vice Boss" });
     const boss = await login(bossUser);
     const url = "https://zeroroleplay.it/forum/discussioni/test";
     expect((await request(getApp()).get(`/integrations/forum/lookup?url=${encodeURIComponent(url)}`)).status).toBe(401);
@@ -109,9 +112,61 @@ describe("integration tokens", () => {
     expect((await request(getApp()).get(`/integrations/forum/lookup?url=${encodeURIComponent(url)}`).set({ Authorization: `Bearer ${tok3.token}` })).status).toBe(403);
   });
 
+  it("imports a forum topic after confirmation: motives, members found on the page, forum status", async () => {
+    const gestioneUser = await createUser({ grade: "Gestione" });
+    const g = await login(gestioneUser);
+    const { body: tok } = await mutate(g, "post", "/me/tokens").send({ name: "Estensione" });
+    const auth = { Authorization: `Bearer ${tok.token}` };
+
+    const partnerNick = `M${crypto.randomBytes(4).toString("hex")}`;
+    const partner = await createUser({ grade: "Gestione" });
+    await prisma.minecraftAccount.create({ data: { userId: partner.id, uuid: crypto.randomUUID(), nickname: partnerNick } });
+
+    const target = nick();
+    const url = `https://zeroroleplay.it/forum/discussioni/richiesta-${crypto.randomBytes(3).toString("hex")}`;
+    const payload = {
+      url,
+      status: "IN_ESECUZIONE",
+      kind: "ABBATTIMENTO",
+      title: "[In esecuzione] Abbattimento",
+      targetNickname: target,
+      motives: [
+        { title: "Furto armato", severity: "GRAVE", videoUrl: "https://youtu.be/aaa" },
+        { title: "Insulti", severity: "LIEVE", videoUrl: "https://medal.tv/clips/bbb" },
+      ],
+      candidates: [partnerNick.toUpperCase(), target, "NonUnMembro"],
+    };
+    const r = await request(getApp()).post("/integrations/forum/import").set(auth).send(payload);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body).toMatchObject({ created: true, status: "IN_ESECUZIONE", motives: 2, participants: [partnerNick] });
+
+    const d = await g.agent.get(`/database/kills/${r.body.id}`);
+    expect(d.body).toMatchObject({ status: "IN_ESECUZIONE", motiveCount: 2, forumUrl: url });
+    expect(d.body.participants.map((p: { id: string }) => p.id)).toEqual([partner.id]);
+    expect(d.body.motives.every((m: { takenBy: { id: string } }) => m.takenBy.id === gestioneUser.id)).toBe(true);
+    expect(d.body.history[0].note).toBe("Importata dal forum");
+
+    const again = await request(getApp()).post("/integrations/forum/import").set(auth).send(payload);
+    expect(again.body).toMatchObject({ created: false, reason: "already_linked", id: r.body.id });
+    expect(await prisma.motive.count({ where: { targetKey: target.toLowerCase() } })).toBe(2);
+  });
+
+  it("refuses imports from members without the database permissions", async () => {
+    const membro = await createUser({ grade: "Membro" });
+    const t = await prisma.integrationToken.create({
+      data: { userId: membro.id, name: "forzato", prefix: "hyb_x", tokenHash: hashIntegrationToken(FORGED), scopes: ["forum.sync"] },
+    });
+    const r = await request(getApp())
+      .post("/integrations/forum/import")
+      .set({ Authorization: `Bearer ${FORGED}` })
+      .send({ url: "https://zeroroleplay.it/forum/x", targetNickname: "Someone", motives: [{ title: "Motivo", severity: "LIEVE", videoUrl: "https://youtu.be/z" }] });
+    expect(r.status).toBe(403);
+    await prisma.integrationToken.delete({ where: { id: t.id } });
+  });
+
   it("other users cannot revoke someone else's token", async () => {
-    const a = await login(await createUser({ grade: "Direzione" }));
-    const b = await login(await createUser({ grade: "Direzione" }));
+    const a = await login(await createUser({ grade: "Vice Boss" }));
+    const b = await login(await createUser({ grade: "Vice Boss" }));
     const { body: tok } = await mutate(a, "post", "/me/tokens").send({ name: "Mio" });
     expect((await mutate(b, "delete", `/me/tokens/${tok.id}`)).status).toBe(404);
   });

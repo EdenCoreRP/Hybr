@@ -41,7 +41,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: SP
       )}
 
       {data.folders.length > 0 && (
-        <div className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="stagger mb-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {data.folders.map((f) => (
             <Link key={f.id} href={`/database/documenti?folder=${f.id}`} className="glass group flex flex-col gap-3 px-4 py-4 transition-[transform,border-color] hover:-translate-y-0.5 hover:border-blood-bright/40">
               <span className="relative">
@@ -63,7 +63,7 @@ export default async function DocumentsPage({ searchParams }: { searchParams: SP
         <EmptyState icon={<FolderOpen />} title={data.search ? "Nessun documento trovato." : "Questa cartella è vuota."} description={canWrite && !data.search ? "Crea una cartella o un documento." : undefined} />
       ) : (
         data.documents.length > 0 && (
-          <ul className="glass divide-y divide-line">
+          <ul className="glass stagger divide-y divide-line">
             {data.documents.map((d) => (
               <li key={d.id}>
                 <Link href={`/database/documenti/${d.id}`} className="flex items-start gap-4 px-5 py-4 transition-colors hover:bg-white/[0.025]">

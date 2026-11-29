@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "HYBRIS · Sync forum",
-  "version": "0.1.0",
-  "description": "Legge lo stato delle richieste sul forum di ZeroRoleplay e aggiorna gli abbattimenti sul portale HYBRIS.",
+  "version": "0.2.0",
+  "description": "Legge i topic di richiesta sul forum di ZeroRoleplay (solo lettura) e, con la tua conferma, li aggiunge agli abbattimenti di HYBRIS.",
   "permissions": [
     "storage"
   ],
@@ -22,6 +22,7 @@
       ],
       "js": [
         "shared.js",
+        "extract.js",
         "content.js"
       ],
       "run_at": "document_idle"

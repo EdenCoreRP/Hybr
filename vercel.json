@@ -5,13 +5,13 @@
       "root": "backend",
       "framework": "express",
       "installCommand": "cd .. && npm install",
-      "buildCommand": "cd .. && npm run build:shared && npm run build -w @hybris/backend"
+      "buildCommand": "cd .. && npm run build:shared && npm run build:vercel -w @hybris/backend"
     },
     "frontend": {
       "root": "frontend",
       "framework": "nextjs",
       "installCommand": "cd .. && npm install",
-      "buildCommand": "cd .. && npm run build:shared && npm run build -w @hybris/frontend",
+      "buildCommand": "cd .. && npm run build:shared && npm run pack:extension && npm run build -w @hybris/frontend",
       "bindings": [
         {
           "type": "service",
@@ -22,6 +22,16 @@
       ]
     }
   },
+  "crons": [
+    {
+      "path": "/api/cron/retention",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/name-sync",
+      "schedule": "30 3 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/(.*)",

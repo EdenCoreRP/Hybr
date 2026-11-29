@@ -6,6 +6,7 @@ import {
   PAGE_SIZE_MAX,
   PASSWORD_MAX,
   PASSWORD_MIN,
+  TELEGRAM_RE,
   USERNAME_RE,
   UUID_RE,
 } from "./constants.js";
@@ -26,6 +27,15 @@ export const passwordSchema = z
 
 export const displayNameSchema = trimmed(2, 48);
 export const nicknameSchema = z.string().trim().regex(NICKNAME_RE, "Nickname Minecraft non valido");
+/** Accepts "@name", "name" or a t.me link; stores the bare name. Empty clears it. */
+export const telegramSchema = z
+  .string()
+  .trim()
+  .max(64)
+  .transform((v) => v.replace(/^(https?:\/\/)?(www\.)?(t\.me|telegram\.me)\//i, "").replace(/^@/, ""))
+  .refine((v) => v === "" || TELEGRAM_RE.test(v), "Username Telegram non valido (5-32 caratteri: lettere, numeri, _)")
+  .transform((v) => (v === "" ? null : v))
+  .nullable();
 export const uuidSchema = z.string().trim().toLowerCase().regex(UUID_RE, "UUID non valido");
 export const totpCodeSchema = z.string().trim().regex(/^\d{6}$/, "Codice a 6 cifre");
 export const idSchema = z.string().trim().min(1).max(64).regex(/^[a-z0-9]+$/i);
@@ -58,6 +68,7 @@ export const totpDisableSchema = z.object({ password: z.string().min(1).max(PASS
 export const updateOwnProfileSchema = z.object({
   displayName: displayNameSchema.optional(),
   about: z.string().trim().max(500).nullable().optional(),
+  telegram: telegramSchema.optional(),
 });
 
 export const startLinkSchema = z.object({ nickname: nicknameSchema });
@@ -84,11 +95,15 @@ export const createMemberSchema = z.object({
   username: usernameSchema,
   displayName: displayNameSchema,
   gradeId: idSchema,
+  telegram: telegramSchema.optional(),
+  /** Optional Minecraft account to link right away (resolved through Mojang). */
+  nickname: nicknameSchema.optional(),
 });
 
 export const updateMemberSchema = z.object({
   displayName: displayNameSchema.optional(),
   about: z.string().trim().max(500).nullable().optional(),
+  telegram: telegramSchema.optional(),
   joinedAt: z.coerce.date().optional(),
 });
 
@@ -97,10 +112,14 @@ export const setGradeSchema = z.object({
   reason: z.string().trim().max(300).optional(),
 });
 
+// No suspensions: a member is either active or removed. Inactivity is handled with warns.
 export const setStatusSchema = z.object({
-  status: memberStatusSchema,
+  status: z.enum(["ACTIVE", "REMOVED"]),
   reason: z.string().trim().max(300).optional(),
 });
+
+export const warnTypeSchema = z.enum(["INATTIVITA"]);
+export const addWarnSchema = z.object({ type: warnTypeSchema.default("INATTIVITA") });
 
 export const addAssignmentSchema = z.object({ roleId: idSchema });
 
@@ -128,30 +147,6 @@ export const updateRoleSchema = z.object({
   permissions: z.array(permissionKeySchema).max(64).optional(),
 });
 
-// --- announcements ---
-export const announcementKindSchema = z.enum(["OFFICIAL", "ALERT", "NEWS"]);
-
-export const createAnnouncementSchema = z.object({
-  kind: announcementKindSchema,
-  title: trimmed(3, 120),
-  body: trimmed(1, 8000),
-  pinned: z.boolean().default(false),
-  audienceRank: z.number().int().min(1).max(10000).nullable().default(null),
-});
-
-export const updateAnnouncementSchema = z.object({
-  kind: announcementKindSchema.optional(),
-  title: trimmed(3, 120).optional(),
-  body: trimmed(1, 8000).optional(),
-  audienceRank: z.number().int().min(1).max(10000).nullable().optional(),
-});
-
-export const pinAnnouncementSchema = z.object({ pinned: z.boolean() });
-
-export const announcementListQuerySchema = pageQuerySchema.extend({
-  kind: announcementKindSchema.optional(),
-});
-
 // --- audit ---
 export const auditListQuerySchema = pageQuerySchema.extend({
   action: z.string().trim().max(64).optional(),
@@ -173,16 +168,6 @@ export const SETTINGS = {
     label: "Messaggio di benvenuto della dashboard",
     schema: z.string().trim().max(200),
     default: "Bentornato.",
-  },
-  "announcements.notify": {
-    label: "Notifica i membri alla pubblicazione di comunicazioni ufficiali e avvisi",
-    schema: z.boolean(),
-    default: true,
-  },
-  "minecraft.tabPrefix": {
-    label: "Mostra il grado HYBRIS come prefisso nella tab list del server",
-    schema: z.boolean(),
-    default: true,
   },
 } as const;
 
@@ -238,7 +223,6 @@ export const httpUrlSchema = z
 export const motiveInputSchema = z.object({
   targetNickname: nicknameSchema,
   title: trimmed(3, 120),
-  description: z.string().trim().max(2000).nullable().optional(),
   severity: motiveSeveritySchema,
   videoUrl: httpUrlSchema,
   takenById: idSchema.nullable().optional(),
@@ -259,16 +243,13 @@ export const motiveListQuerySchema = pageQuerySchema.extend({
 export const killRecordInputSchema = z.object({
   kind: actionKindSchema.default("ABBATTIMENTO"),
   targetNickname: nicknameSchema,
-  targetName: z.string().trim().max(64).nullable().optional(),
   motiveIds: z.array(idSchema).min(1, "Allega almeno un motivo").max(30),
   participantIds: z.array(idSchema).max(15).default([]),
   forumUrl: httpUrlSchema.nullable().optional(),
-  notes: z.string().trim().max(4000).nullable().optional(),
 });
 
 export const killStatusChangeSchema = z.object({
   status: actionStatusSchema,
-  note: z.string().trim().max(500).nullable().optional(),
   forumUrl: httpUrlSchema.nullable().optional(),
 });
 
@@ -322,3 +303,20 @@ export const forumSyncSchema = z.object({
 });
 
 export const forumLookupQuerySchema = z.object({ url: httpUrlSchema });
+
+/**
+ * What the extension read on a forum topic, after the member confirmed it. `candidates` are
+ * nickname-like words found on the page: the backend keeps those matching HYBRIS members.
+ */
+export const forumImportSchema = z.object({
+  url: httpUrlSchema,
+  status: actionStatusSchema.default("DA_VALUTARE"),
+  kind: actionKindSchema.default("ABBATTIMENTO"),
+  title: z.string().trim().max(200).optional(),
+  targetNickname: nicknameSchema,
+  motives: z
+    .array(z.object({ title: trimmed(3, 120), severity: motiveSeveritySchema, videoUrl: httpUrlSchema }))
+    .min(1, "Serve almeno un motivo con la sua prova video")
+    .max(30),
+  candidates: z.array(z.string().regex(NICKNAME_RE)).max(300).default([]),
+});

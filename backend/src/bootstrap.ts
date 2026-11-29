@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { displayNameSchema, nicknameSchema, usernameSchema } from "@hybris/shared";
+import { displayNameSchema, nicknameSchema, telegramSchema, usernameSchema } from "@hybris/shared";
 import { prisma } from "./lib/db.js";
 import { hashPassword, isArgon2idHash, passwordPolicyError } from "./lib/password.js";
 import { audit } from "./modules/audit/service.js";
@@ -14,6 +14,7 @@ const accountSchema = z
     displayName: displayNameSchema,
     grade: z.string().trim().min(1),
     minecraft: nicknameSchema.nullable().optional(),
+    telegram: telegramSchema.optional(),
     password: z.string().optional(),
     passwordHash: z.string().optional(),
   })
@@ -84,7 +85,7 @@ async function main() {
 
     const userId = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
-        data: { username: a.username, displayName: a.displayName, passwordHash, mustChangePassword: true, gradeId: grade.id },
+        data: { username: a.username, displayName: a.displayName, telegram: a.telegram ?? null, passwordHash, mustChangePassword: true, gradeId: grade.id },
       });
       await tx.roleHistory.create({ data: { subjectId: user.id, change: "ASSIGNED", toRoleId: grade.id, toRoleName: grade.name, reason: "bootstrap" } });
       await audit({ action: "account.bootstrap", targetType: "user", targetId: user.id, meta: { username: user.username, grade: grade.name }, ip: null }, tx);

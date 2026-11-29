@@ -22,6 +22,8 @@ export type AuditAction =
   | "member.assignment_added"
   | "member.assignment_removed"
   | "member.permissions_changed"
+  | "member.warn_added"
+  | "member.warn_removed"
   | "profile.updated"
   | "minecraft.link_started"
   | "minecraft.linked"
@@ -31,10 +33,6 @@ export type AuditAction =
   | "role.created"
   | "role.updated"
   | "role.deleted"
-  | "announcement.created"
-  | "announcement.updated"
-  | "announcement.deleted"
-  | "announcement.pinned"
   | "settings.updated"
   | "plugin.auth_failed"
   | "motive.created"
@@ -59,7 +57,6 @@ export const PUBLIC_ACTIVITY_ACTIONS: AuditAction[] = [
   "member.grade_changed",
   "account.created",
   "minecraft.linked",
-  "announcement.created",
 ];
 
 const SENSITIVE_KEY = /pass|secret|token|totp|hash|cookie/i;

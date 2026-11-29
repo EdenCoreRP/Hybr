@@ -1,4 +1,4 @@
-import type { MemberRow, MinecraftSummary, RoleRef, SessionUser } from "@hybris/shared";
+import type { MemberRow, MinecraftSummary, RoleRef, SessionUser, WarnItem } from "@hybris/shared";
 import { iso } from "../../lib/http.js";
 import type { MemberStatus, RoleKind } from "../../generated/prisma/client.js";
 
@@ -17,12 +17,28 @@ export const memberRowSelect = {
   id: true,
   username: true,
   displayName: true,
+  telegram: true,
   status: true,
   joinedAt: true,
   lastLoginAt: true,
   grade: { select: roleRefSelect },
   minecraft: { select: minecraftSelect },
+  _count: { select: { warns: { where: { revokedAt: null } } } },
 } as const;
+
+export const warnSelect = {
+  id: true,
+  type: true,
+  createdAt: true,
+  revokedAt: true,
+  issuedBy: { select: { id: true, displayName: true } },
+} as const;
+
+type WarnRow = { id: string; type: "INATTIVITA"; createdAt: Date; revokedAt: Date | null; issuedBy: { id: string; displayName: string } | null };
+
+export function toWarn(w: WarnRow): WarnItem {
+  return { id: w.id, type: w.type, createdAt: w.createdAt.toISOString(), issuedBy: w.issuedBy, revokedAt: iso(w.revokedAt) };
+}
 
 type RoleRow = { id: string; name: string; rank: number; color: string; kind: RoleKind };
 type McRow = {
@@ -54,11 +70,13 @@ export type MemberRowSource = {
   id: string;
   username: string;
   displayName: string;
+  telegram: string | null;
   status: MemberStatus;
   joinedAt: Date;
   lastLoginAt: Date | null;
   grade: RoleRow | null;
   minecraft: McRow | null;
+  _count: { warns: number };
 };
 
 export function toMemberRow(u: MemberRowSource): MemberRow {
@@ -66,11 +84,13 @@ export function toMemberRow(u: MemberRowSource): MemberRow {
     id: u.id,
     username: u.username,
     displayName: u.displayName,
+    telegram: u.telegram,
     status: u.status,
     grade: u.grade ? toRoleRef(u.grade) : null,
     joinedAt: u.joinedAt.toISOString(),
     lastLoginAt: iso(u.lastLoginAt),
     minecraft: toMinecraft(u.minecraft),
+    activeWarns: u._count.warns,
   };
 }
 

@@ -8,7 +8,7 @@ import { requirePermission } from "../rbac/service.js";
 import { roleHistorySelect, toRoleHistory } from "./serialize.js";
 
 export const hierarchyRouter = Router();
-hierarchyRouter.use(authenticated, requirePermission("members.read"));
+hierarchyRouter.use(authenticated, requirePermission("hierarchy.read"));
 
 const memberSelect = {
   id: true,

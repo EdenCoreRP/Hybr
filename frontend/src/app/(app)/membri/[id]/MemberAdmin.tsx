@@ -1,17 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { KeyRound, Link2, LogOut, ShieldOff, Unlink, UserCog, X } from "lucide-react";
-import { PERMISSIONS, PERMISSION_KEYS, type MemberProfile, type MemberStatus, type PermissionKey, type RoleDetail } from "@hybris/shared";
+import { KeyRound, Link2, LogOut, ShieldOff, TriangleAlert, Unlink, UserCog, X } from "lucide-react";
+import { PERMISSIONS, PERMISSION_KEYS, TELEGRAM_RE, type MemberProfile, type MemberStatus, type PermissionKey, type RoleDetail } from "@hybris/shared";
 import { useCan, useMutation, useSession } from "@/components/providers/SessionProvider";
 import { Pill } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { Checkbox, Field, Input, Select } from "@/components/ui/Field";
 import { Section } from "@/components/ui/Layout";
+import { cleanTelegram, TelegramField } from "@/components/ui/TelegramField";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { errorMessage } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
 import { STATUS_LABEL } from "@/lib/labels";
 
 export function MemberAdmin({ member, grades, assignments, isSelf }: { member: MemberProfile; grades: RoleDetail[]; assignments: RoleDetail[]; isSelf: boolean }) {
@@ -25,6 +27,7 @@ export function MemberAdmin({ member, grades, assignments, isSelf }: { member: M
   const [gradeId, setGradeId] = useState(member.grade?.id ?? "");
   const [reason, setReason] = useState("");
   const [nickname, setNickname] = useState(member.minecraft?.nickname ?? "");
+  const [telegram, setTelegram] = useState(member.telegram ?? "");
   const [status, setStatus] = useState<MemberStatus>(member.status);
   const [busy, setBusy] = useState<string | null>(null);
   const [tempPassword, setTempPassword] = useState<string | null>(null);
@@ -50,6 +53,44 @@ export function MemberAdmin({ member, grades, assignments, isSelf }: { member: M
   return (
     <>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        {manage && can("warns.manage") && (
+          <Section title="Warn" bodyClassName="px-5 pb-5">
+            <div className="flex flex-col gap-3">
+              {member.warns.filter((w) => !w.revokedAt).length === 0 ? (
+                <p className="text-[13px] text-bone/45">Nessun warn attivo.</p>
+              ) : (
+                <ul className="stagger space-y-2">
+                  {member.warns
+                    .filter((w) => !w.revokedAt)
+                    .map((w) => (
+                      <li key={w.id} className="flex items-center gap-3 rounded-[12px] border border-[#E0A030]/30 bg-[#E0A030]/[0.07] px-3.5 py-2.5">
+                        <TriangleAlert className="h-4 w-4 shrink-0 text-[#f0c060]" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13.5px] font-semibold">Inattività</p>
+                          <p className="text-[11.5px] text-bone/45">
+                            {formatDateTime(w.createdAt)}
+                            {w.issuedBy && ` · da ${w.issuedBy.displayName}`}
+                          </p>
+                        </div>
+                        <Button size="sm" variant="ghost" loading={busy === `warn-${w.id}`} onClick={() => run(`warn-${w.id}`, () => mutate("DELETE", `/members/${member.id}/warns/${w.id}`), "Warn tolto")}>
+                          Togli
+                        </Button>
+                      </li>
+                    ))}
+                </ul>
+              )}
+              <Button
+                className="self-start"
+                icon={<TriangleAlert className="h-4 w-4" />}
+                loading={busy === "warn"}
+                onClick={() => run("warn", () => mutate("POST", `/members/${member.id}/warns`, { type: "INATTIVITA" }), "Warn per inattività assegnato")}
+              >
+                Warn per inattività
+              </Button>
+            </div>
+          </Section>
+        )}
+
         {manage && can("grade.assign") && (
           <Section title="Grado" bodyClassName="px-5 pb-5">
             <div className="flex flex-col gap-3">
@@ -98,12 +139,28 @@ export function MemberAdmin({ member, grades, assignments, isSelf }: { member: M
           </Section>
         )}
 
+        {manage && can("members.update") && (
+          <Section title="Telegram" bodyClassName="px-5 pb-5">
+            <div className="flex flex-col gap-3">
+              <TelegramField id="adm-tg" label="Username Telegram" value={telegram} onChange={setTelegram} />
+              <Button
+                className="self-start"
+                loading={busy === "tg"}
+                disabled={cleanTelegram(telegram) === (member.telegram ?? "") || (cleanTelegram(telegram) !== "" && !TELEGRAM_RE.test(cleanTelegram(telegram)))}
+                onClick={() => run("tg", () => mutate("PATCH", `/members/${member.id}`, { telegram: cleanTelegram(telegram) }), "Telegram aggiornato")}
+              >
+                Salva Telegram
+              </Button>
+            </div>
+          </Section>
+        )}
+
         {manage && can("account.manage") && (
           <Section title="Account" bodyClassName="px-5 pb-5">
             <div className="flex flex-col gap-4">
               <div className="flex gap-2">
                 <Select value={status} onChange={(e) => setStatus(e.target.value as MemberStatus)} aria-label="Stato account">
-                  {(["ACTIVE", "SUSPENDED", "REMOVED"] as const).map((s) => (
+                  {(["ACTIVE", "REMOVED"] as const).map((s) => (
                     <option key={s} value={s}>
                       {STATUS_LABEL[s]}
                     </option>

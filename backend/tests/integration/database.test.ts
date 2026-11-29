@@ -13,7 +13,6 @@ async function addMotive(s: Session, target: string, extra: Record<string, unkno
   const r = await mutate(s, "post", "/database/motives").send({
     targetNickname: target,
     title: "Insulti in pubblico",
-    description: "Ha insultato un membro davanti a testimoni.",
     severity: "LIEVE",
     videoUrl: "https://youtu.be/abc123",
     occurredAt: hourAgo(),
@@ -29,7 +28,7 @@ async function request(s: Session, target: string, motiveIds: string[], extra: R
 
 describe("motivi", () => {
   it("records who took it, severity and video evidence; defaults the taker to the author", async () => {
-    const u = await createUser({ grade: "Membro" });
+    const u = await createUser({ grade: "Gestione" });
     const s = await login(u);
     const target = nick();
     const m = await addMotive(s, target, { severity: "GRAVE" });
@@ -37,7 +36,7 @@ describe("motivi", () => {
     expect(m.takenBy.id).toBe(u.id);
     expect(m.usedIn).toBeNull();
 
-    const partner = await createUser({ grade: "Membro" });
+    const partner = await createUser({ grade: "Gestione" });
     const other = await addMotive(s, target, { takenById: partner.id, severity: "AGGRAVANTE" });
     expect(other.takenBy.id).toBe(partner.id);
 
@@ -48,7 +47,7 @@ describe("motivi", () => {
   });
 
   it("rejects non-http evidence links and future dates", async () => {
-    const s = await login(await createUser({ grade: "Membro" }));
+    const s = await login(await createUser({ grade: "Gestione" }));
     const base = { targetNickname: nick(), title: "Titolo valido", severity: "LIEVE", occurredAt: hourAgo() };
     for (const videoUrl of ["javascript:alert(1)", "data:text/html,x", "ftp://host/v.mp4", "youtube.com/watch", "https://"]) {
       expect((await mutate(s, "post", "/database/motives").send({ ...base, videoUrl })).status, videoUrl).toBe(400);
@@ -58,26 +57,26 @@ describe("motivi", () => {
   });
 
   it("authors edit their own motives, others need motives.manage", async () => {
-    const author = await login(await createUser({ grade: "Membro" }));
+    const author = await login(await createUser({ grade: "Gestione" }));
     const m = await addMotive(author, nick());
-    const other = await login(await createUser({ grade: "Membro" }));
+    const other = await login(await createUser({ grade: "Gestione" }));
     expect((await mutate(other, "patch", `/database/motives/${m.id}`).send({ severity: "GRAVE" })).status).toBe(403);
     expect((await mutate(author, "patch", `/database/motives/${m.id}`).send({ severity: "GRAVE" })).body.severity).toBe("GRAVE");
-    const manager = await login(await createUser({ grade: "Amministratore" }));
+    const manager = await login(await createUser({ grade: "Vice Boss" }));
     expect((await mutate(manager, "patch", `/database/motives/${m.id}`).send({ title: "Rivisto dalla Direzione" })).status).toBe(200);
   });
 });
 
 describe("abbattimenti", () => {
   it("submits a request with the target's motives and starts as Da valutare", async () => {
-    const author = await createUser({ grade: "Membro" });
+    const author = await createUser({ grade: "Gestione" });
     const s = await login(author);
     const target = nick();
     const m1 = await addMotive(s, target, { severity: "GRAVE" });
     const m2 = await addMotive(s, target);
-    const partner = await createUser({ grade: "Membro" });
+    const partner = await createUser({ grade: "Gestione" });
 
-    const r = await request(s, target, [m1.id, m2.id], { participantIds: [partner.id], forumUrl: "https://forum.example.org/threads/123", notes: "Da eseguire al porto." });
+    const r = await request(s, target, [m1.id, m2.id], { participantIds: [partner.id], forumUrl: "https://forum.example.org/threads/123" });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect(r.body.code).toMatch(/^ABT-\d{4,}$/);
 
@@ -92,7 +91,7 @@ describe("abbattimenti", () => {
   });
 
   it("refuses motives about another player or already attached to an active request", async () => {
-    const s = await login(await createUser({ grade: "Membro" }));
+    const s = await login(await createUser({ grade: "Gestione" }));
     const a = nick();
     const b = nick();
     const ma = await addMotive(s, a);
@@ -109,7 +108,7 @@ describe("abbattimenti", () => {
   });
 
   it("only kills.manage moves the status, along the allowed transitions; closed requests are final", async () => {
-    const author = await login(await createUser({ grade: "Membro" }));
+    const author = await login(await createUser({ grade: "Gestione" }));
     const target = nick();
     const m = await addMotive(author, target);
     const created = await request(author, target, [m.id]);
@@ -117,7 +116,7 @@ describe("abbattimenti", () => {
 
     expect((await mutate(author, "post", `/database/kills/${id}/status`).send({ status: "APPROVATA" })).status).toBe(403);
 
-    const boss = await login(await createUser({ grade: "Direzione" }));
+    const boss = await login(await createUser({ grade: "Vice Boss" }));
     const detail = await boss.agent.get(`/database/kills/${id}`);
     expect(detail.body.allowedStatuses).toEqual(["IN_ESECUZIONE", "APPROVATA", "ANNULLATA"]);
     expect((await mutate(boss, "post", `/database/kills/${id}/status`).send({ status: "IN_ESECUZIONE", note: "Approvata sul forum, in attesa" })).status).toBe(200);
@@ -140,30 +139,30 @@ describe("abbattimenti", () => {
   });
 
   it("a cancelled request frees its motives for a new one", async () => {
-    const s = await login(await createUser({ grade: "Membro" }));
+    const s = await login(await createUser({ grade: "Gestione" }));
     const target = nick();
     const m = await addMotive(s, target);
     const first = await request(s, target, [m.id]);
-    const boss = await login(await createUser({ grade: "Direzione" }));
+    const boss = await login(await createUser({ grade: "Vice Boss" }));
     expect((await mutate(boss, "post", `/database/kills/${first.body.id}/status`).send({ status: "ANNULLATA", note: "Motivi insufficienti" })).status).toBe(200);
     expect((await s.agent.get(`/database/motives/${m.id}`)).body.usedIn).toBeNull();
     expect((await request(s, target, [m.id])).status).toBe(201);
   });
 
   it("members edit or withdraw their own request only while it is Da valutare", async () => {
-    const author = await login(await createUser({ grade: "Membro" }));
+    const author = await login(await createUser({ grade: "Gestione" }));
     const target = nick();
     const m1 = await addMotive(author, target);
     const m2 = await addMotive(author, target);
     const created = await request(author, target, [m1.id]);
     const id = created.body.id as string;
 
-    const stranger = await login(await createUser({ grade: "Membro" }));
+    const stranger = await login(await createUser({ grade: "Gestione" }));
     expect((await mutate(stranger, "put", `/database/kills/${id}`).send({ targetNickname: target, motiveIds: [m1.id, m2.id] })).status).toBe(403);
     expect((await mutate(author, "put", `/database/kills/${id}`).send({ targetNickname: target, motiveIds: [m1.id, m2.id] })).status).toBe(200);
     expect((await author.agent.get(`/database/kills/${id}`)).body.motiveCount).toBe(2);
 
-    const boss = await login(await createUser({ grade: "Direzione" }));
+    const boss = await login(await createUser({ grade: "Vice Boss" }));
     await mutate(boss, "post", `/database/kills/${id}/status`).send({ status: "IN_ESECUZIONE" });
     const locked = await mutate(author, "put", `/database/kills/${id}`).send({ targetNickname: target, motiveIds: [m1.id] });
     expect(locked.body.error).toBe("locked");
@@ -173,7 +172,7 @@ describe("abbattimenti", () => {
   });
 
   it("motives in an active request cannot be deleted or moved to another player", async () => {
-    const s = await login(await createUser({ grade: "Membro" }));
+    const s = await login(await createUser({ grade: "Gestione" }));
     const target = nick();
     const m = await addMotive(s, target);
     await request(s, target, [m.id]);
@@ -189,7 +188,7 @@ describe("abbattimenti", () => {
   });
 
   it("the overview counts requests by status", async () => {
-    const s = await login(await createUser({ grade: "Membro" }));
+    const s = await login(await createUser({ grade: "Gestione" }));
     const o = await s.agent.get("/database/overview");
     expect(o.status).toBe(200);
     expect(Object.keys(o.body.kills.byStatus).sort()).toEqual(["ANNULLATA", "APPROVATA", "DA_VALUTARE", "IN_ESECUZIONE"]);
@@ -199,7 +198,7 @@ describe("abbattimenti", () => {
 
 describe("documenti", () => {
   it("nested folders, unique names, no cycles, no deleting non-empty folders", async () => {
-    const s = await login(await createUser({ grade: "Responsabile" }));
+    const s = await login(await createUser({ grade: "Gestione" }));
     const root = await mutate(s, "post", "/database/folders").send({ name: `Contratti ${Date.now()}` });
     expect(root.status).toBe(201);
     const child = await mutate(s, "post", "/database/folders").send({ name: "2026", parentId: root.body.id });
@@ -224,28 +223,28 @@ describe("documenti", () => {
   });
 
   it("restricted documents are invisible below their audience", async () => {
-    const boss = await login(await createUser({ grade: "Direzione" }));
+    const boss = await login(await createUser({ grade: "Vice Boss" }));
     const doc = await mutate(boss, "post", "/database/documents").send({ title: "Riservato vertici", body: "Solo Direzione.", audienceRank: 20 });
     expect(doc.status).toBe(201);
-    const member = await login(await createUser({ grade: "Membro" }));
+    const member = await login(await createUser({ grade: "Gestione" }));
     expect((await member.agent.get(`/database/documents/${doc.body.id}`)).status).toBe(404);
     expect((await boss.agent.get(`/database/documents/${doc.body.id}`)).status).toBe(200);
-    const resp = await login(await createUser({ grade: "Responsabile" }));
+    const resp = await login(await createUser({ grade: "Gestione" }));
     expect((await mutate(resp, "post", "/database/documents").send({ title: "Troppo in alto", body: "x", audienceRank: 20 })).status).toBe(400);
   });
 });
 
 describe("minecraft accounts assigned by admins", () => {
   it("links by nickname, keeps one UUID per account, and allows self-assignment for managers", async () => {
-    const boss = await createUser({ grade: "Direzione" });
+    const boss = await createUser({ grade: "Vice Boss" });
     const bs = await login(boss);
-    const m = await createUser({ grade: "Membro" });
+    const m = await createUser({ grade: "Gestione" });
     const name = nick();
     const r = await mutate(bs, "put", `/members/${m.id}/minecraft`).send({ nickname: name });
     expect(r.status).toBe(200);
     expect((await prisma.minecraftAccount.findUniqueOrThrow({ where: { userId: m.id } })).nickname).toBe(name);
 
-    const other = await createUser({ grade: "Membro" });
+    const other = await createUser({ grade: "Gestione" });
     expect((await mutate(bs, "put", `/members/${other.id}/minecraft`).send({ nickname: name })).body.error).toBe("uuid_already_linked");
     expect((await mutate(bs, "put", `/members/${boss.id}/minecraft`).send({ nickname: nick() })).status).toBe(200);
 
@@ -266,7 +265,7 @@ describe("permission catalog updates", () => {
     await syncPermissionCatalog();
 
     const holders = await prisma.rolePermission.findMany({ where: { permission: { key } }, include: { role: true } });
-    expect(holders.map((h) => h.role.name)).toEqual(["Fondatore"]);
+    expect(holders.map((h) => h.role.name)).toEqual(["Boss"]);
 
     // Test files share one database: put the grants back for the files that run after this one.
     const restored = await prisma.permission.findUniqueOrThrow({ where: { key } });

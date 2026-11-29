@@ -4,6 +4,7 @@ import { ChevronRight, Crosshair, Plus } from "lucide-react";
 import type { ActionStatus, KillRecordSummary, Paginated } from "@hybris/shared";
 import { KindLabel, SeverityCounter, StatusPill } from "@/components/database/badges";
 import { SkinHead } from "@/components/minecraft/SkinHead";
+import { SkinModel } from "@/components/minecraft/SkinModel";
 import { buttonClass } from "@/components/ui/Button";
 import { AccessDenied, EmptyState, PageHeader, StatTile } from "@/components/ui/Layout";
 import { Pagination } from "@/components/ui/Pagination";
@@ -47,7 +48,7 @@ export default async function KillsPage({ searchParams }: { searchParams: SP }) 
         }
       />
 
-      <div className="mb-6 flex flex-wrap gap-3">
+      <div className="stagger mb-6 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-3">
         <StatTile label="Tutte" value={total} active={!params.status} href={withParams("/database/abbattimenti", { q: params.q })} />
         {STATUSES.map(({ s, label }) => (
           <StatTile key={s} label={label} value={data.counts[s]} color={ACTION_STATUS_COLOR[s]} active={params.status === s} href={withParams("/database/abbattimenti", { q: params.q, status: s })} />
@@ -72,14 +73,14 @@ export default async function KillsPage({ searchParams }: { searchParams: SP }) 
           }
         />
       ) : (
-        <ul className="grid gap-3">
+        <ul className="stagger grid gap-3">
           {data.items.map((k) => (
             <li key={k.id}>
               <Link
                 href={`/database/abbattimenti/${k.id}`}
                 className="glass group flex items-center gap-4 px-4 py-3.5 transition-[border-color,transform] hover:-translate-y-px hover:border-blood-bright/35 sm:px-5"
               >
-                <SkinHead uuid={k.target.uuid} name={k.target.nickname} size={52} round ring />
+                <SkinModel uuid={k.target.uuid} name={k.target.nickname} width={52} height={52} framing="head" className="shrink-0 rounded-full border-2 border-blood-bright/30 bg-white/[0.04]" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                     <span className="font-mono text-[11.5px] font-semibold text-blood-bright">{k.code}</span>
@@ -87,7 +88,6 @@ export default async function KillsPage({ searchParams }: { searchParams: SP }) 
                   </div>
                   <p className="mt-0.5 truncate text-[16px] font-black tracking-tight">
                     {k.target.nickname}
-                    {k.targetName && <span className="ml-2 text-[13px] font-medium italic text-bone/45">{k.targetName}</span>}
                   </p>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-bone/45">
                     <span className="inline-flex items-center gap-2">

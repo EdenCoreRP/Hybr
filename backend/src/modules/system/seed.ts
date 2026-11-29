@@ -13,6 +13,8 @@ export async function syncPermissionCatalog() {
   for (const [key, description] of Object.entries(PERMISSIONS)) {
     await prisma.permission.upsert({ where: { key }, create: { key, description }, update: { description } });
   }
+  // Permissions removed from the code (e.g. a dropped section) disappear with their grants.
+  await prisma.permission.deleteMany({ where: { key: { notIn: Object.keys(PERMISSIONS) } } });
   const added = Object.keys(PERMISSIONS).filter((k) => !existing.has(k));
   if (added.length === 0 || existing.size === 0) return;
 

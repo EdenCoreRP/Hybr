@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { SkinHead } from "./SkinHead";
+import { SkinModel } from "./SkinModel";
 
-/** Card used for members and players: banner strip, circular head, names, pills. */
-export function PlayerCard({ href, uuid, nickname, subtitle, banner = "HYBRIS", children, dim = false }: {
+/** Member card: banner strip, animated 3D bust (walks and turns on hover), names and pills. */
+export function PlayerCard({ href, uuid, nickname, subtitle, banner = "HYBRIS", children, dim = false, corner }: {
   href?: string;
   uuid: string | null | undefined;
   nickname: string;
@@ -11,22 +11,26 @@ export function PlayerCard({ href, uuid, nickname, subtitle, banner = "HYBRIS", 
   banner?: string;
   children?: ReactNode;
   dim?: boolean;
+  corner?: ReactNode;
 }) {
   const body = (
     <>
-      <div className="flex h-7 items-center justify-between rounded-t-[13px] bg-gradient-to-r from-blood to-blood-deep px-3">
-        <span className="text-[9px] font-black uppercase tracking-[0.16em] text-white/90">{banner}</span>
-        <span className="h-1.5 w-1.5 rounded-full bg-white/70" aria-hidden="true" />
+      <div className="flex h-7 items-center justify-between bg-gradient-to-r from-blood to-blood-deep px-3">
+        <span className="truncate text-[9px] font-black uppercase tracking-[0.16em] text-white/90">{banner}</span>
+        {corner ?? <span className="h-1.5 w-1.5 rounded-full bg-white/70" aria-hidden="true" />}
       </div>
-      <div className="flex flex-col items-center px-3 pb-4 pt-4 text-center">
-        <SkinHead uuid={uuid} name={nickname} size={74} round ring />
-        <p className="mt-3 max-w-full truncate text-[14.5px] font-black tracking-tight">{nickname}</p>
+      <div className="relative">
+        <div className="pointer-events-none absolute inset-x-6 bottom-2 h-10 rounded-[50%] bg-blood/25 blur-2xl transition-opacity duration-300 group-hover:opacity-100 sm:opacity-60" aria-hidden="true" />
+        <SkinModel uuid={uuid} name={nickname} width={176} height={148} framing="bust" className="mx-auto" />
+      </div>
+      <div className="flex flex-col items-center border-t border-line px-3 pb-4 pt-3 text-center">
+        <p className="max-w-full truncate text-[14.5px] font-black tracking-tight">{nickname}</p>
         {subtitle && <p className="mt-0.5 max-w-full truncate text-[12px] italic text-bone/45">{subtitle}</p>}
-        {children && <div className="mt-3 flex max-w-full flex-col items-center gap-1.5">{children}</div>}
+        {children && <div className="mt-2.5 flex max-w-full flex-wrap items-center justify-center gap-1.5">{children}</div>}
       </div>
     </>
   );
-  const cls = `glass block overflow-hidden transition-[transform,border-color] duration-200 ${dim ? "opacity-55" : ""} ${href ? "hover:-translate-y-1 hover:border-blood-bright/40" : ""}`;
+  const cls = `glass group block overflow-hidden transition-[transform,border-color,box-shadow] duration-300 ${dim ? "opacity-55" : ""} ${href ? "hover:-translate-y-1 hover:border-blood-bright/40 hover:shadow-[0_18px_50px_-20px_rgb(193_18_31/0.55)]" : ""}`;
   return href ? (
     <Link href={href} className={cls}>
       {body}

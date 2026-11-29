@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import type { AuditEntry, MemberProfile, RoleDetail, RoleHistoryEntry } from "@hybris/shared";
-import { ActivityList } from "@/components/feeds";
+import type { MemberProfile, RoleDetail, RoleHistoryEntry } from "@hybris/shared";
 import { SkinViewer } from "@/components/minecraft/SkinViewer";
-import { GradeBadge, Pill, StatusBadge } from "@/components/ui/Badge";
+import { GradeBadge, Pill, StatusBadge, WarnBadge } from "@/components/ui/Badge";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { KeyValue, PageHeader, Section } from "@/components/ui/Layout";
 import { RelativeTime } from "@/components/ui/RelativeTime";
+import { TelegramLink } from "@/components/ui/TelegramLink";
 import { formatDate, formatDateTime, formatPlaytime } from "@/lib/format";
 import { CHANGE_LABEL } from "@/lib/labels";
 import { loadOrNull, requireSession } from "@/lib/server";
@@ -19,12 +19,11 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const [m, history, roles] = await Promise.all([
     loadOrNull<MemberProfile>(`/members/${encodeURIComponent(id)}`),
-    loadOrNull<{ grades: RoleHistoryEntry[]; activity: AuditEntry[] }>(`/members/${encodeURIComponent(id)}/history`),
+    loadOrNull<{ grades: RoleHistoryEntry[] }>(`/members/${encodeURIComponent(id)}/history`),
     loadOrNull<RoleDetail[]>("/roles"),
   ]);
   if (!m) notFound();
   const isSelf = m.id === session.user.id;
-  const showIp = session.permissions.includes("audit.ip");
 
   return (
     <div>
@@ -34,12 +33,13 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
         <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-blood/20 blur-3xl" aria-hidden="true" />
         <div className="relative grid gap-8 lg:grid-cols-[auto_minmax(0,1fr)_320px] lg:items-center">
           <div className="justify-self-center">
-            <SkinViewer uuid={m.minecraft?.uuid} height={270} />
+            <SkinViewer uuid={m.minecraft?.uuid} name={m.minecraft?.nickname ?? m.displayName} height={270} />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <GradeBadge grade={m.grade} />
               {m.status !== "ACTIVE" && <StatusBadge status={m.status} />}
+              <WarnBadge count={m.activeWarns} />
               {m.assignments.map((a) => (
                 <Pill key={a.id} color={a.color}>
                   {a.name}
@@ -47,9 +47,10 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               ))}
             </div>
             <h2 className="mt-4 truncate text-[36px] font-black leading-none tracking-[-0.03em] sm:text-[46px]">{m.minecraft?.nickname ?? m.displayName}</h2>
-            <p className="mt-2 text-[14px] text-bone/50">
-              {m.displayName} · <span className="font-mono text-[12.5px]">@{m.username}</span>
-            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2.5">
+              {m.minecraft && <span className="text-[14px] text-bone/50">{m.displayName}</span>}
+              <TelegramLink handle={m.telegram} />
+            </div>
             {m.about && <p className="mt-4 max-w-xl whitespace-pre-line text-[14px] leading-relaxed text-bone/65">{m.about}</p>}
           </div>
           <dl className="rounded-[14px] border border-line bg-black/20 px-4 py-2">
@@ -80,7 +81,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
         <MemberAdmin member={m} grades={(roles ?? []).filter((r) => r.kind === "GRADE")} assignments={(roles ?? []).filter((r) => r.kind === "ASSIGNMENT")} isSelf={isSelf} />
       )}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6">
         <Section title="Storico gradi">
           {!history || history.grades.length === 0 ? (
             <p className="py-6 text-center text-[13px] text-bone/40">Nessuna modifica di grado.</p>
@@ -104,9 +105,6 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               ))}
             </ol>
           )}
-        </Section>
-        <Section title="Attività recenti">
-          <ActivityList items={history?.activity ?? []} showIp={showIp} />
         </Section>
       </div>
     </div>

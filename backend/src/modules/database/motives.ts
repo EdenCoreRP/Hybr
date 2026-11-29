@@ -71,7 +71,6 @@ motivesRouter.post("/", requirePermission("motives.write"), async (req, res) => 
         targetKey: player.key,
         targetUuid: player.uuid,
         title: input.title,
-        description: input.description || null,
         severity: input.severity,
         videoUrl: input.videoUrl,
         occurredAt: input.occurredAt,
@@ -120,7 +119,6 @@ motivesRouter.patch("/:id", requirePermission("database.read"), async (req, res)
       data: {
         ...(target ?? {}),
         ...(input.title !== undefined ? { title: input.title } : {}),
-        ...(input.description !== undefined ? { description: input.description || null } : {}),
         ...(input.severity !== undefined ? { severity: input.severity } : {}),
         ...(input.videoUrl !== undefined ? { videoUrl: input.videoUrl } : {}),
         ...(input.occurredAt !== undefined ? { occurredAt: input.occurredAt } : {}),

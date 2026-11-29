@@ -94,6 +94,21 @@ export function assertCanGrant(actor: Actor, keys: Iterable<PermissionKey>) {
   if (!canGrant(actor, keys)) throw forbidden("permission_not_held", "Non puoi concedere permessi che non possiedi.");
 }
 
+/** Active users holding `key` through their grade, an assignment or a direct grant; optionally limited to `ids`. */
+export async function usersWithPermission(key: PermissionKey, db: Tx | typeof prisma = prisma, ids?: string[]): Promise<string[]> {
+  const viaRole = { permissions: { some: { permission: { key } } } };
+  const rows = await db.user.findMany({
+    where: {
+      status: "ACTIVE",
+      deletedAt: null,
+      ...(ids ? { id: { in: ids } } : {}),
+      OR: [{ grade: viaRole }, { assignments: { some: { role: viaRole } } }, { permissions: { some: { permission: { key } } } }],
+    },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
+
 export async function userRank(userId: string, db: Tx | typeof prisma = prisma): Promise<number> {
   const u = await db.user.findUnique({ where: { id: userId }, select: { grade: { select: { rank: true } } } });
   return u?.grade?.rank ?? NO_RANK;

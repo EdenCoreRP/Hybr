@@ -8,6 +8,7 @@ import type { MotiveItem } from "@hybris/shared";
 import { SeverityPill, StatusPill } from "@/components/database/badges";
 import { MotiveModal } from "@/components/database/MotiveModal";
 import { SkinHead } from "@/components/minecraft/SkinHead";
+import { SkinModel } from "@/components/minecraft/SkinModel";
 import { useMutation } from "@/components/providers/SessionProvider";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/Layout";
@@ -70,11 +71,11 @@ export function MotivesView({ items, members, canCreate, filtered }: { items: Mo
           description={filtered ? "Modifica la ricerca o rimuovi i filtri." : "Registra il primo motivo con la sua prova video."}
         />
       ) : (
-        <ul className="grid gap-3">
+        <ul className="stagger grid gap-3">
           {items.map((m) => (
             <li key={m.id} className="glass flex flex-col gap-4 px-4 py-4 sm:flex-row sm:items-center sm:px-5">
               <Link href={`/database/motivi?target=${encodeURIComponent(m.target.nickname)}`} className="flex min-w-0 items-center gap-3 sm:w-52 sm:shrink-0" title={`Tutti i motivi su ${m.target.nickname}`}>
-                <SkinHead uuid={m.target.uuid} name={m.target.nickname} size={46} round ring />
+                <SkinModel uuid={m.target.uuid} name={m.target.nickname} width={46} height={46} framing="head" className="shrink-0 rounded-full border-2 border-blood-bright/30 bg-white/[0.04]" />
                 <span className="min-w-0">
                   <span className="block truncate text-[14.5px] font-black">{m.target.nickname}</span>
                   <span className="font-mono text-[10.5px] text-bone/35">{m.code}</span>
@@ -85,7 +86,6 @@ export function MotivesView({ items, members, canCreate, filtered }: { items: Mo
                   <SeverityPill severity={m.severity} size="sm" />
                   <span className="truncate text-[14px] font-bold">{m.title}</span>
                 </div>
-                {m.description && <p className="mt-1 line-clamp-1 text-[12.5px] text-bone/50">{m.description}</p>}
                 <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-bone/40">
                   {m.takenBy && (
                     <span className="inline-flex items-center gap-1.5">

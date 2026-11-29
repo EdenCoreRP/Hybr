@@ -10,6 +10,8 @@ export const PASSWORD_MAX = 128;
 
 export const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
 export const NICKNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+/** Telegram username, stored without "@": 5-32 characters, starts with a letter. */
+export const TELEGRAM_RE = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // No 0/O/1/I: codes are typed by hand in the Minecraft chat.

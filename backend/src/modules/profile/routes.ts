@@ -27,7 +27,7 @@ import { audit } from "../audit/service.js";
 import { auditSelect, loginSelect, toAuditEntry, toLoginRecord } from "../audit/serialize.js";
 import { authenticated, requireAuth, requireCsrf } from "../auth/middleware.js";
 import { createSession, revokeAllUserSessions, revokeSessionById } from "../auth/session.js";
-import { memberRowSelect, roleRefSelect, toMemberRow, toRoleRef } from "../members/serialize.js";
+import { memberRowSelect, roleRefSelect, toMemberRow, toRoleRef, toWarn, warnSelect } from "../members/serialize.js";
 import { getLinkStatus, startLink } from "../minecraft/link.js";
 import { notifyUser } from "../notifications/service.js";
 import { getActor, has } from "../rbac/service.js";
@@ -83,12 +83,14 @@ profileRouter.get("/profile", async (req, res) => {
         totpEnabled: true,
         assignments: { select: { role: { select: roleRefSelect } } },
         permissions: { select: { permission: { select: { key: true } } } },
+        warns: { orderBy: { createdAt: "desc" }, take: 50, select: warnSelect },
       },
     }),
     getActor(req),
   ]);
   const body: MemberProfile = {
     ...toMemberRow(user),
+    warns: user.warns.map(toWarn),
     about: user.about,
     createdAt: user.createdAt.toISOString(),
     totpEnabled: user.totpEnabled,
@@ -103,10 +105,11 @@ profileRouter.get("/profile", async (req, res) => {
 profileRouter.patch("/profile", async (req, res) => {
   const userId = req.auth!.userId;
   const input = parseBody(updateOwnProfileSchema, req);
-  const before = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { displayName: true, about: true } });
-  const data: { displayName?: string; about?: string | null } = {};
+  const before = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { displayName: true, about: true, telegram: true } });
+  const data: { displayName?: string; about?: string | null; telegram?: string | null } = {};
   if (input.displayName !== undefined && input.displayName !== before.displayName) data.displayName = input.displayName;
   if (input.about !== undefined && input.about !== before.about) data.about = input.about || null;
+  if (input.telegram !== undefined && input.telegram !== before.telegram) data.telegram = input.telegram;
   if (Object.keys(data).length > 0) {
     await prisma.$transaction(async (tx) => {
       await tx.user.update({ where: { id: userId }, data });

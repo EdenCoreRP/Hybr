@@ -1,14 +1,16 @@
 [
   {
-    "username": "fondatore",
-    "displayName": "Il Fondatore",
-    "grade": "Fondatore",
+    "username": "boss.uno",
+    "displayName": "Boss",
+    "grade": "Boss",
+    "minecraft": "NomeMinecraft",
+    "telegram": "username_telegram",
     "password": "replace-with-a-long-unique-passphrase"
   },
   {
-    "username": "direzione.uno",
-    "displayName": "Direzione",
-    "grade": "Direzione",
+    "username": "membro.uno",
+    "displayName": "Membro",
+    "grade": "Membro",
     "passwordHash": "$argon2id$v=19$m=19456,t=2,p=1$REPLACE_WITH_OUTPUT_OF_npm_run_hash-password$REPLACE"
   }
 ]

@@ -7,7 +7,8 @@ import { NICKNAME_RE, type ActionKind, type KillRecordDetail, type MotiveItem, t
 import { SkinViewer } from "@/components/minecraft/SkinViewer";
 import { useMutation } from "@/components/providers/SessionProvider";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Textarea } from "@/components/ui/Field";
+import { Field, Input } from "@/components/ui/Field";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { api, ApiError } from "@/lib/api";
@@ -40,10 +41,8 @@ export function KillForm({ members, initial }: { members: MemberOption[]; initia
 
   const [nickname, setNickname] = useState(initial?.target.nickname ?? "");
   const [kind, setKind] = useState<ActionKind>(initial?.kind ?? "ABBATTIMENTO");
-  const [targetName, setTargetName] = useState(initial?.targetName ?? "");
   const [participants, setParticipants] = useState<string[]>(initial?.participants.map((p) => p.id) ?? []);
   const [forumUrl, setForumUrl] = useState(initial?.forumUrl ?? "");
-  const [notes, setNotes] = useState(initial?.notes ?? "");
   const [selected, setSelected] = useState<string[]>(initial?.motives.map((m) => m.id) ?? []);
   const [motives, setMotives] = useState<MotiveItem[] | null>(null);
   const [motiveModal, setMotiveModal] = useState(false);
@@ -103,11 +102,9 @@ export function KillForm({ members, initial }: { members: MemberOption[]; initia
     const body = {
       kind,
       targetNickname: canonical,
-      targetName: targetName.trim() || null,
       motiveIds: selected,
       participantIds: participants,
       forumUrl: forumUrl.trim() || null,
-      notes: notes.trim() || null,
     };
     try {
       if (initial) {
@@ -155,12 +152,9 @@ export function KillForm({ members, initial }: { members: MemberOption[]; initia
                 </div>
               )}
               {player?.uuid && <p className="font-mono text-[11px] text-bone/35">UUID {player.uuid}</p>}
-              <Field label="Nome RP (facoltativo)" htmlFor="k-rp">
-                <Input id="k-rp" value={targetName} onChange={(e) => setTargetName(e.target.value)} placeholder="Nome e cognome del personaggio" maxLength={64} />
-              </Field>
             </div>
             <div className="grid place-items-center rounded-[14px] border border-line bg-black/20 px-6 py-3">
-              {player?.uuid ? <SkinViewer uuid={player.uuid} height={220} controls={false} /> : <div className="grid h-[220px] w-[136px] place-items-center text-center text-[12px] text-bone/30">{valid ? "Skin non disponibile" : "La skin appare qui"}</div>}
+              {player?.uuid ? <SkinViewer uuid={player.uuid} name={player.nickname} height={220} controls={false} /> : <div className="grid h-[220px] w-[136px] place-items-center text-center text-[12px] text-bone/30">{valid ? "Skin non disponibile" : "La skin appare qui"}</div>}
             </div>
           </div>
         </section>
@@ -177,8 +171,16 @@ export function KillForm({ members, initial }: { members: MemberOption[]; initia
           {!player ? (
             <p className="rounded-[12px] border border-dashed border-line-strong px-4 py-8 text-center text-[13px] text-bone/40">Inserisci prima il giocatore.</p>
           ) : motives === null ? (
-            <div className="grid h-24 place-items-center text-bone/40">
-              <Spinner />
+            <div className="grid gap-2.5" aria-busy="true">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="flex gap-3 rounded-[12px] border border-line p-3.5">
+                  <Skeleton className="h-5 w-5 rounded-[6px]" />
+                  <div className="flex-1">
+                    <Skeleton className="h-4 w-20 rounded-full" />
+                    <Skeleton className="mt-2 h-4 w-2/3 rounded-full" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : available.length === 0 ? (
             <div className="rounded-[12px] border border-dashed border-line-strong px-4 py-8 text-center">
@@ -189,7 +191,7 @@ export function KillForm({ members, initial }: { members: MemberOption[]; initia
               </Button>
             </div>
           ) : (
-            <ul className="grid gap-2.5">
+            <ul className="stagger grid gap-2.5">
               {available.map((m) => {
                 const on = selected.includes(m.id);
                 return (
@@ -212,7 +214,6 @@ export function KillForm({ members, initial }: { members: MemberOption[]; initia
                           <span className="font-mono text-[10.5px] text-bone/35">{m.code}</span>
                         </span>
                         <span className="mt-1.5 block text-[14px] font-bold">{m.title}</span>
-                        {m.description && <span className="mt-0.5 line-clamp-2 block text-[12.5px] text-bone/50">{m.description}</span>}
                         <span className="mt-1.5 block text-[11.5px] text-bone/40">
                           Preso da {m.takenBy?.displayName ?? "—"} · {formatDateTime(m.occurredAt)}
                         </span>
@@ -269,9 +270,6 @@ export function KillForm({ members, initial }: { members: MemberOption[]; initia
             </div>
             <Field label="Link al topic sul forum" htmlFor="k-forum" hint="Se la richiesta è già stata pubblicata sul forum." error={forumValid ? null : "Link non valido"}>
               <Input id="k-forum" icon={<Link2 />} value={forumUrl} onChange={(e) => setForumUrl(e.target.value)} placeholder="https://" inputMode="url" maxLength={500} />
-            </Field>
-            <Field label="Note interne" htmlFor="k-notes">
-              <Textarea id="k-notes" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={4000} rows={3} placeholder="Dettagli operativi, tempi, accordi…" />
             </Field>
           </div>
         </section>

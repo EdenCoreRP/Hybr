@@ -17,7 +17,7 @@ import { audit } from "../audit/service.js";
 import type { Actor } from "../auth/context.js";
 import { resolvePlayer, type ResolvedPlayer } from "../minecraft/players.js";
 import { notifyUsers } from "../notifications/service.js";
-import { getActor, has, requirePermission } from "../rbac/service.js";
+import { getActor, has, requirePermission, usersWithPermission } from "../rbac/service.js";
 import { activeUsage, canEditOwned, countSeverity, killCode, motiveSelect, personSelect, targetWhere, toMotive, toPerson } from "./common.js";
 
 export const killsRouter = Router();
@@ -44,7 +44,6 @@ const summarySelect = {
   status: true,
   targetNickname: true,
   targetUuid: true,
-  targetName: true,
   createdAt: true,
   updatedAt: true,
   createdById: true,
@@ -63,7 +62,6 @@ function toSummary(r: SummaryRow): KillRecordSummary {
     kind: r.kind,
     status: r.status,
     target: { nickname: r.targetNickname, uuid: r.targetUuid },
-    targetName: r.targetName,
     motiveCount: r.motives.length,
     bySeverity: countSeverity(r.motives.map((m) => m.motive)),
     participants: r.participants.map((p) => toPerson(p.user)!).sort((a, b) => a.displayName.localeCompare(b.displayName)),
@@ -73,7 +71,7 @@ function toSummary(r: SummaryRow): KillRecordSummary {
   };
 }
 
-type KillInput = z.infer<typeof killRecordInputSchema>;
+type KillInput = Pick<z.infer<typeof killRecordInputSchema>, "participantIds" | "motiveIds">;
 
 /** Checks participants and that every motive exists, concerns this target and is not in another active request. */
 async function validateLinks(tx: Tx, input: KillInput, player: ResolvedPlayer, exceptKillId?: string) {
@@ -105,6 +103,71 @@ async function participantsOf(tx: Tx, killId: string) {
   return rows.map((r) => r.userId);
 }
 
+/** Kill notifications only reach people allowed to see the database (Membro never does). */
+async function notifyDatabaseReaders(tx: Tx, ids: string[], n: Parameters<typeof notifyUsers>[1]) {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return;
+  await notifyUsers(await usersWithPermission("database.read", tx, unique), n, tx);
+}
+
+/** Shared by the portal form and the forum extension import. */
+export async function createKillRecord(
+  tx: Tx,
+  opts: {
+    actorId: string;
+    kind: KillRecordSummary["kind"];
+    status: ActionStatus;
+    player: ResolvedPlayer;
+    participantIds: string[];
+    motiveIds: string[];
+    forumUrl: string | null;
+    source: "portal" | "forum";
+  },
+) {
+  const rec = await tx.killRecord.create({
+    data: {
+      kind: opts.kind,
+      status: opts.status,
+      targetNickname: opts.player.nickname,
+      targetKey: opts.player.key,
+      targetUuid: opts.player.uuid,
+      forumUrl: opts.forumUrl,
+      forumKey: opts.forumUrl ? forumKey(opts.forumUrl) : null,
+      executedAt: opts.status === "APPROVATA" ? new Date() : null,
+      createdById: opts.actorId,
+      updatedById: opts.actorId,
+      participants: { create: opts.participantIds.map((userId) => ({ userId })) },
+      motives: { create: opts.motiveIds.map((motiveId) => ({ motiveId })) },
+      statusChanges: { create: { fromStatus: null, toStatus: opts.status, actorId: opts.actorId, note: opts.source === "forum" ? "Importata dal forum" : "Richiesta inviata" } },
+    },
+    select: { id: true, number: true },
+  });
+  const code = killCode(rec.number);
+  await audit(
+    {
+      action: "kill.created",
+      actorId: opts.actorId,
+      targetType: "kill",
+      targetId: rec.id,
+      meta: { code, kind: opts.kind, target: opts.player.nickname, motives: opts.motiveIds.length, status: opts.status, source: opts.source },
+      ip: null,
+    },
+    tx,
+  );
+  const managers = await usersWithPermission("kills.manage", tx);
+  await notifyDatabaseReaders(
+    tx,
+    [...managers, ...opts.participantIds].filter((u) => u !== opts.actorId),
+    { kind: "DATABASE", title: `Nuova richiesta ${code}: ${opts.player.nickname}`, body: `${opts.motiveIds.length} motivi · ${STATUS_LABEL[opts.status].toLowerCase()}`, link: `/database/abbattimenti/${rec.id}` },
+  );
+  return { id: rec.id, code };
+}
+
+export async function recentKills(take: number): Promise<KillRecordSummary[]> {
+  const rows = await prisma.killRecord.findMany({ where: { deletedAt: null }, orderBy: { updatedAt: "desc" }, take, select: summarySelect });
+  return rows.map(toSummary);
+}
+
 killsRouter.get("/", requirePermission("database.read"), async (req, res) => {
   const q = parseQuery(killRecordListQuerySchema, req);
   const and: Prisma.KillRecordWhereInput[] = [{ deletedAt: null }];
@@ -113,7 +176,6 @@ killsRouter.get("/", requirePermission("database.read"), async (req, res) => {
     and.push({
       OR: [
         { targetNickname: { contains: q.q, mode: "insensitive" } },
-        { targetName: { contains: q.q, mode: "insensitive" } },
         ...(num ? [{ number: Number(num[1]) }] : []),
       ],
     });
@@ -148,7 +210,6 @@ killsRouter.get("/:id", requirePermission("database.read"), async (req, res) => 
     select: {
       ...summarySelect,
       forumUrl: true,
-      notes: true,
       executedAt: true,
       motives: { select: { motive: { select: motiveSelect } } },
       statusChanges: { orderBy: { createdAt: "asc" }, select: { id: true, fromStatus: true, toStatus: true, note: true, createdAt: true, actor: { select: personSelect } } },
@@ -162,7 +223,6 @@ killsRouter.get("/:id", requirePermission("database.read"), async (req, res) => 
   const body: KillRecordDetail = {
     ...toSummary({ ...r, motives: motives.map((m) => ({ motive: { severity: m.severity } })) }),
     forumUrl: r.forumUrl,
-    notes: r.notes,
     executedAt: iso(r.executedAt),
     motives: motives.map((m) => toMotive(m, actor)),
     history: r.statusChanges.map((h) => ({
@@ -187,48 +247,16 @@ killsRouter.post("/", requirePermission("kills.write"), async (req, res) => {
 
   const created = await prisma.$transaction(async (tx) => {
     const { participantIds, motiveIds } = await validateLinks(tx, input, player);
-    const rec = await tx.killRecord.create({
-      data: {
-        kind: input.kind,
-        status: "DA_VALUTARE",
-        targetNickname: player.nickname,
-        targetKey: player.key,
-        targetUuid: player.uuid,
-        targetName: input.targetName || null,
-        forumUrl: input.forumUrl || null,
-        forumKey: input.forumUrl ? forumKey(input.forumUrl) : null,
-        notes: input.notes || null,
-        createdById: actor.id,
-        updatedById: actor.id,
-        participants: { create: participantIds.map((userId) => ({ userId })) },
-        motives: { create: motiveIds.map((motiveId) => ({ motiveId })) },
-        statusChanges: { create: { fromStatus: null, toStatus: "DA_VALUTARE", actorId: actor.id, note: "Richiesta inviata" } },
-      },
-      select: { id: true, number: true },
+    return createKillRecord(tx, {
+      actorId: actor.id,
+      kind: input.kind,
+      status: "DA_VALUTARE",
+      player,
+      participantIds,
+      motiveIds,
+      forumUrl: input.forumUrl || null,
+      source: "portal",
     });
-    const code = killCode(rec.number);
-    await audit(
-      { action: "kill.created", actorId: actor.id, targetType: "kill", targetId: rec.id, meta: { code, kind: input.kind, target: player.nickname, motives: motiveIds.length }, req },
-      tx,
-    );
-    const managers = await tx.user.findMany({
-      where: {
-        status: "ACTIVE",
-        deletedAt: null,
-        NOT: { id: actor.id },
-        OR: [
-          { grade: { permissions: { some: { permission: { key: "kills.manage" } } } } },
-          { permissions: { some: { permission: { key: "kills.manage" } } } },
-        ],
-      },
-      select: { id: true },
-    });
-    await notifyUsers(
-      [...managers.map((m) => m.id), ...participantIds.filter((p) => p !== actor.id)],
-      { kind: "DATABASE", title: `Nuova richiesta ${code}: ${player.nickname}`, body: `${motiveIds.length} motivi allegati · da valutare`, link: `/database/abbattimenti/${rec.id}` },
-      tx,
-    );
-    return { id: rec.id, code };
   });
   res.status(201).json(created);
 });
@@ -256,10 +284,8 @@ killsRouter.put("/:id", requirePermission("database.read"), async (req, res) => 
         targetNickname: player.nickname,
         targetKey: player.key,
         targetUuid: player.uuid,
-        targetName: input.targetName || null,
         forumUrl: input.forumUrl || null,
         forumKey: input.forumUrl ? forumKey(input.forumUrl) : null,
-        notes: input.notes || null,
         updatedById: actor.id,
         participants: { create: participantIds.map((userId) => ({ userId })) },
         motives: { create: motiveIds.map((motiveId) => ({ motiveId })) },
@@ -323,11 +349,12 @@ export async function changeKillStatus(opts: {
       tx,
     );
     const involved = [...(current.createdById ? [current.createdById] : []), ...(await participantsOf(tx, current.id))].filter((u) => u !== opts.actorId);
-    await notifyUsers(
-      involved,
-      { kind: "DATABASE", title: `${code} · ${STATUS_LABEL[opts.to]}`, body: `${current.targetNickname}${note ? ` · ${note}` : ""}`, link: `/database/abbattimenti/${current.id}` },
-      tx,
-    );
+    await notifyDatabaseReaders(tx, involved, {
+      kind: "DATABASE",
+      title: `${code} · ${STATUS_LABEL[opts.to]}`,
+      body: `${current.targetNickname}${note ? ` · ${note}` : ""}`,
+      link: `/database/abbattimenti/${current.id}`,
+    });
   });
   return { code, changed: true, status: opts.to };
 }
@@ -335,7 +362,7 @@ export async function changeKillStatus(opts: {
 killsRouter.post("/:id/status", requirePermission("kills.manage"), async (req, res) => {
   const actor = await getActor(req);
   const input = parseBody(killStatusChangeSchema, req);
-  const r = await changeKillStatus({ killId: idParam(req), actorId: actor.id, to: input.status, note: input.note, forumUrl: input.forumUrl, source: "portal", req });
+  const r = await changeKillStatus({ killId: idParam(req), actorId: actor.id, to: input.status, forumUrl: input.forumUrl, source: "portal", req });
   if (r.reason === "invalid_transition" || r.reason === "final_status") {
     throw conflict("invalid_transition", `Non puoi passare da "${STATUS_LABEL[r.status]}" a "${STATUS_LABEL[input.status]}".`);
   }

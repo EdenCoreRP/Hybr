@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import {
   addAssignmentSchema,
+  addWarnSchema,
   createMemberSchema,
   isPermissionKey,
   memberListQuerySchema,
@@ -39,7 +40,7 @@ import {
   loadActor,
   requirePermission,
 } from "../rbac/service.js";
-import { memberRowSelect, roleRefSelect, toMemberRow, toRoleRef } from "./serialize.js";
+import { memberRowSelect, roleRefSelect, toMemberRow, toRoleRef, toWarn, warnSelect } from "./serialize.js";
 import { toRoleHistory, roleHistorySelect } from "../hierarchy/serialize.js";
 import { resolvePlayer } from "../minecraft/players.js";
 import type { GradeChange } from "../../generated/prisma/client.js";
@@ -138,6 +139,20 @@ membersRouter.post("/", requirePermission("account.manage"), async (req, res) =>
   const grade = await prisma.role.findUnique({ where: { id: input.gradeId } });
   if (!grade || grade.kind !== "GRADE") throw badRequest("invalid_grade");
   assertCanUseRole(actor, grade);
+  if (await prisma.user.findUnique({ where: { username: input.username }, select: { id: true } })) {
+    throw conflict("username_taken", "Esiste già un account con questo username.");
+  }
+
+  // Optional Minecraft account, checked before anything is created so a typo creates nothing.
+  let player: { uuid: string; nickname: string } | null = null;
+  if (input.nickname) {
+    const p = await resolvePlayer(input.nickname);
+    if (!p.uuid) throw notFound("nickname_not_found", "Nessun account Minecraft con questo nickname (o Mojang non raggiungibile).");
+    if (await prisma.minecraftAccount.findUnique({ where: { uuid: p.uuid }, select: { id: true } })) {
+      throw conflict("uuid_already_linked", "Questo account Minecraft è già collegato a un altro membro.");
+    }
+    player = { uuid: p.uuid, nickname: p.nickname };
+  }
 
   const temporaryPassword = generateTemporaryPassword();
   const passwordHash = await hashPassword(temporaryPassword);
@@ -146,11 +161,19 @@ membersRouter.post("/", requirePermission("account.manage"), async (req, res) =>
       data: {
         username: input.username,
         displayName: input.displayName,
+        telegram: input.telegram ?? null,
         passwordHash,
         mustChangePassword: true,
         gradeId: grade.id,
       },
     });
+    if (player) {
+      await tx.minecraftAccount.create({ data: { userId: created.id, uuid: player.uuid, nickname: player.nickname } });
+      await audit(
+        { action: "minecraft.linked", actorId: actor.id, targetType: "user", targetId: created.id, meta: { member: created.displayName, uuid: player.uuid, nickname: player.nickname, byAdmin: true }, req },
+        tx,
+      );
+    }
     await tx.roleHistory.create({
       data: { subjectId: created.id, actorId: actor.id, change: "ASSIGNED", toRoleId: grade.id, toRoleName: grade.name },
     });
@@ -186,6 +209,7 @@ membersRouter.get("/:id", requirePermission("members.read"), async (req, res) =>
       totpEnabled: true,
       assignments: { select: { role: { select: roleRefSelect } }, orderBy: { role: { rank: "asc" } } },
       permissions: { select: { permission: { select: { key: true } } } },
+      warns: { orderBy: { createdAt: "desc" }, take: 50, select: warnSelect },
     },
   });
   if (!u || u.deletedAt) throw notFound("member_not_found");
@@ -194,6 +218,7 @@ membersRouter.get("/:id", requirePermission("members.read"), async (req, res) =>
   const targetRank = u.grade?.rank ?? NO_RANK;
   const body: MemberProfile = {
     ...toMemberRow(u),
+    warns: isSelf || has(actor, "warns.manage") ? u.warns.map(toWarn) : [],
     about: u.about,
     createdAt: u.createdAt.toISOString(),
     totpEnabled: isSelf || has(actor, "account.manage") ? u.totpEnabled : false,
@@ -202,7 +227,7 @@ membersRouter.get("/:id", requirePermission("members.read"), async (req, res) =>
     effectivePermissions: canSeePerms ? [...(await loadActor(u.id)).permissions].sort() : null,
     canManage:
       canManageUser(actor, { id: u.id, rank: targetRank }) &&
-      hasAny(actor, "members.update", "grade.assign", "assignment.manage", "account.manage", "permission.manage"),
+      hasAny(actor, "members.update", "grade.assign", "assignment.manage", "account.manage", "permission.manage", "warns.manage"),
   };
   res.json(body);
 });
@@ -232,7 +257,7 @@ membersRouter.patch("/:id", requirePermission("members.update"), async (req, res
   const target = await loadTarget(id);
   assertCanManageUser(actor, target);
   const input = parseBody(updateMemberSchema, req);
-  const before = await prisma.user.findUniqueOrThrow({ where: { id }, select: { displayName: true, about: true, joinedAt: true } });
+  const before = await prisma.user.findUniqueOrThrow({ where: { id }, select: { displayName: true, about: true, telegram: true, joinedAt: true } });
 
   const data: Prisma.UserUpdateInput = {};
   const changes: Record<string, { from: unknown; to: unknown }> = {};
@@ -243,6 +268,10 @@ membersRouter.patch("/:id", requirePermission("members.update"), async (req, res
   if (input.about !== undefined && (input.about || null) !== before.about) {
     data.about = input.about || null;
     changes.about = { from: before.about ? "[testo]" : null, to: input.about ? "[testo]" : null };
+  }
+  if (input.telegram !== undefined && input.telegram !== before.telegram) {
+    data.telegram = input.telegram;
+    changes.telegram = { from: before.telegram, to: input.telegram };
   }
   if (input.joinedAt !== undefined && input.joinedAt.getTime() !== before.joinedAt.getTime()) {
     data.joinedAt = input.joinedAt;
@@ -386,6 +415,43 @@ membersRouter.post("/:id/sessions/revoke", requirePermission("account.manage"), 
   const count = await revokeAllUserSessions(id, "revoked_by_admin");
   await audit({ action: "account.sessions_revoked", actorId: actor.id, targetType: "user", targetId: id, meta: { count }, req });
   res.json({ revoked: count });
+});
+
+// ---- warns ----
+
+const WARN_LABEL = { INATTIVITA: "inattività" } as const;
+
+membersRouter.post("/:id/warns", requirePermission("warns.manage"), async (req, res) => {
+  const id = idParam(req);
+  const actor = await getActor(req);
+  const target = await loadTarget(id);
+  assertCanManageUser(actor, target);
+  const { type } = parseBody(addWarnSchema, req);
+  const warn = await prisma.$transaction(async (tx) => {
+    const w = await tx.warn.create({ data: { userId: id, type, issuedById: actor.id }, select: warnSelect });
+    const active = await tx.warn.count({ where: { userId: id, revokedAt: null } });
+    await audit({ action: "member.warn_added", actorId: actor.id, targetType: "user", targetId: id, meta: { member: target.displayName, type, active }, req }, tx);
+    await notifyUser(id, { kind: "ACCOUNT", title: `Hai ricevuto un warn per ${WARN_LABEL[type]}`, body: `Warn attivi: ${active}`, link: "/profilo" }, tx);
+    return w;
+  });
+  res.status(201).json(toWarn(warn));
+});
+
+membersRouter.delete("/:id/warns/:warnId", requirePermission("warns.manage"), async (req, res) => {
+  const id = idParam(req);
+  const warnId = idParam(req, "warnId");
+  const actor = await getActor(req);
+  const target = await loadTarget(id);
+  assertCanManageUser(actor, target);
+  const r = await prisma.$transaction(async (tx) => {
+    const updated = await tx.warn.updateMany({ where: { id: warnId, userId: id, revokedAt: null }, data: { revokedAt: new Date(), revokedById: actor.id } });
+    if (updated.count > 0) {
+      await audit({ action: "member.warn_removed", actorId: actor.id, targetType: "user", targetId: id, meta: { member: target.displayName }, req }, tx);
+    }
+    return updated.count;
+  });
+  if (r === 0) throw notFound("warn_not_found");
+  res.status(204).end();
 });
 
 // ---- assignments (incarichi) ----

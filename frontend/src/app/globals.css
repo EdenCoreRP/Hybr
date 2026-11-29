@@ -149,6 +149,191 @@
   }
 }
 
+/* ---------------------------------------------------------------- skeletons & entrances */
+
+.skeleton {
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.035) 0%, rgb(255 255 255 / 0.085) 40%, rgb(255 255 255 / 0.035) 80%);
+  background-size: 220% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.mc-missing .skeleton {
+  animation: none;
+}
+@keyframes shimmer {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+/* Children appear one after another. */
+.stagger > * {
+  animation: rise 480ms var(--ease-out-quint) both;
+}
+.stagger > *:nth-child(2) { animation-delay: 45ms; }
+.stagger > *:nth-child(3) { animation-delay: 90ms; }
+.stagger > *:nth-child(4) { animation-delay: 135ms; }
+.stagger > *:nth-child(5) { animation-delay: 180ms; }
+.stagger > *:nth-child(6) { animation-delay: 225ms; }
+.stagger > *:nth-child(7) { animation-delay: 270ms; }
+.stagger > *:nth-child(8) { animation-delay: 315ms; }
+.stagger > *:nth-child(9) { animation-delay: 360ms; }
+.stagger > *:nth-child(10) { animation-delay: 405ms; }
+.stagger > *:nth-child(11) { animation-delay: 450ms; }
+.stagger > *:nth-child(12) { animation-delay: 495ms; }
+.stagger > *:nth-child(n + 13) { animation-delay: 540ms; }
+
+/* ---------------------------------------------------------------- 3D Minecraft model (SkinModel) */
+
+.mc-scene {
+  --drag-yaw: 0deg;
+  --drag-pitch: 0deg;
+  --fling: 0deg;
+  --lag: 0deg;
+  position: relative;
+  overflow: hidden;
+  perspective: 1000px;
+  perspective-origin: 50% 35%;
+}
+/* Full-body viewers let flung arms leave the box instead of being cut off. */
+.mc-scene.mc-free {
+  overflow: visible;
+}
+.mc-scene.mc-interactive {
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.mc-scene.mc-dragging {
+  cursor: grabbing;
+}
+.mc-root,
+.mc-enter,
+.mc-drag,
+.mc-model,
+.mc-joint,
+.mc-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-style: preserve-3d;
+}
+/* User rotation, turning around the model's middle rather than its feet. */
+.mc-drag {
+  transform: translate3d(0, calc(-1 * var(--pivot)), 0) rotateX(var(--drag-pitch)) rotateY(var(--drag-yaw)) translate3d(0, var(--pivot), 0);
+}
+/* Entrance: spins up from small into place, with a little overshoot. */
+.mc-enter {
+  animation: mc-enter 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.mc-model {
+  transform: rotateX(-8deg) rotateY(var(--yaw));
+}
+.mc-dragging .mc-model {
+  animation-play-state: paused;
+}
+.mc-face {
+  position: absolute;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  backface-visibility: hidden;
+}
+
+/* idle: slow turn, breathing arms, head looking around */
+.mc-idle .mc-model,
+.mc-hover .mc-model {
+  animation: mc-sway 7s ease-in-out infinite alternate;
+}
+.mc-idle .mc-anim-arm-r,
+.mc-hover .mc-anim-arm-r {
+  animation: mc-breathe-r 3.4s ease-in-out infinite alternate;
+}
+.mc-idle .mc-anim-arm-l,
+.mc-hover .mc-anim-arm-l {
+  animation: mc-breathe-l 3.4s ease-in-out infinite alternate;
+}
+.mc-idle .mc-anim-head,
+.mc-hover .mc-anim-head {
+  animation: mc-look 9s ease-in-out infinite;
+}
+
+/* walk: always, or while the card around it is hovered */
+.mc-walk .mc-anim-arm-r,
+.group:hover .mc-hover .mc-anim-arm-r,
+.mc-walk .mc-anim-leg-l,
+.group:hover .mc-hover .mc-anim-leg-l {
+  animation: mc-swing 0.85s ease-in-out infinite alternate;
+}
+.mc-walk .mc-anim-arm-l,
+.group:hover .mc-hover .mc-anim-arm-l,
+.mc-walk .mc-anim-leg-r,
+.group:hover .mc-hover .mc-anim-leg-r {
+  animation: mc-swing 0.85s ease-in-out infinite alternate-reverse;
+}
+.mc-walk .mc-model {
+  animation: mc-sway 7s ease-in-out infinite alternate;
+}
+
+@keyframes mc-enter {
+  0% {
+    transform: translate3d(0, calc(-1 * var(--pivot)), 0) rotateY(-270deg) scale3d(0.15, 0.15, 0.15) translate3d(0, var(--pivot), 0);
+  }
+  62% {
+    transform: translate3d(0, calc(-1 * var(--pivot)), 0) rotateY(16deg) scale3d(1.07, 1.07, 1.07) translate3d(0, var(--pivot), 0);
+  }
+  100% {
+    transform: translate3d(0, calc(-1 * var(--pivot)), 0) rotateY(0deg) scale3d(1, 1, 1) translate3d(0, var(--pivot), 0);
+  }
+}
+@keyframes mc-sway {
+  from {
+    transform: rotateX(-8deg) rotateY(var(--yaw));
+  }
+  to {
+    transform: rotateX(-8deg) rotateY(calc(var(--yaw) + 22deg));
+  }
+}
+@keyframes mc-swing {
+  from {
+    transform: rotateX(34deg);
+  }
+  to {
+    transform: rotateX(-34deg);
+  }
+}
+@keyframes mc-breathe-r {
+  from {
+    transform: rotateZ(2deg) rotateX(3deg);
+  }
+  to {
+    transform: rotateZ(5deg) rotateX(-3deg);
+  }
+}
+@keyframes mc-breathe-l {
+  from {
+    transform: rotateZ(-2deg) rotateX(-3deg);
+  }
+  to {
+    transform: rotateZ(-5deg) rotateX(3deg);
+  }
+}
+@keyframes mc-look {
+  0%,
+  100% {
+    transform: rotateY(0deg) rotateX(0deg);
+  }
+  30% {
+    transform: rotateY(18deg) rotateX(4deg);
+  }
+  60% {
+    transform: rotateY(-14deg) rotateX(-3deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

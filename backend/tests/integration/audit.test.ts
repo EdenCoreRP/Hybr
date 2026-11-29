@@ -25,13 +25,13 @@ describe("audit log", () => {
     await expect(prisma.$executeRawUnsafe(`DELETE FROM audit_logs WHERE id = $1`, row.id)).rejects.toThrow(/append-only/);
     await expect(prisma.auditLog.delete({ where: { id: row.id } })).rejects.toThrow();
     const hist = await prisma.roleHistory.findFirst();
-    if (hist) await expect(prisma.roleHistory.update({ where: { id: hist.id }, data: { toRoleName: "Fondatore" } })).rejects.toThrow();
+    if (hist) await expect(prisma.roleHistory.update({ where: { id: hist.id }, data: { toRoleName: "Boss" } })).rejects.toThrow();
   });
 
   it("shows IP addresses only to holders of audit.ip", async () => {
     await login(await createUser());
-    const dir = await login(await createUser({ grade: "Direzione" }));
-    const fon = await login(await createUser({ grade: "Fondatore" }));
+    const dir = await login(await createUser({ grade: "Vice Boss" }));
+    const fon = await login(await createUser({ grade: "Boss" }));
     const a = await dir.agent.get("/audit?action=auth.login&pageSize=20");
     const b = await fon.agent.get("/audit?action=auth.login&pageSize=20");
     expect(a.status).toBe(200);
