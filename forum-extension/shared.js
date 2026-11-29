@@ -1,4 +1,4 @@
-// Defaults shared by the options page and the background worker.
+// Built-in defaults: nothing here is set by hand (only the portal address and the token are stored).
 // Keywords are matched as whole words, case- and accent-insensitive, against the thread title area.
 // Checked in this order, so a final state wins over an intermediate one.
 const HYBRIS_DEFAULTS = {

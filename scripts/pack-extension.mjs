@@ -22,6 +22,17 @@ function prefill(data) {
   return Buffer.from(text.replace('baseUrl: "",', `baseUrl: ${JSON.stringify(portal)},`));
 }
 
+/**
+ * manifest.json for a known portal: access to HYBRIS granted at install (no permission prompt) and
+ * bridge.js on HYBRIS, so Profilo → "Collega l'estensione" links it without copying a token.
+ */
+function portalManifest(data) {
+  const m = JSON.parse(data.toString("utf8"));
+  m.host_permissions = [`${portal}/*`];
+  m.content_scripts = [...m.content_scripts, { matches: [`${portal}/*`], js: ["bridge.js"], run_at: "document_idle" }];
+  return Buffer.from(`${JSON.stringify(m, null, 2)}\n`);
+}
+
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
     const p = join(dir, name);
@@ -51,7 +62,8 @@ let offset = 0;
 for (const file of walk(src).sort()) {
   const name = Buffer.from(`hybris-forum-extension/${relative(src, file).split(sep).join("/")}`, "utf8");
   const raw = readFileSync(file);
-  const data = portal && relative(src, file) === "shared.js" ? prefill(raw) : raw;
+  const rel = relative(src, file);
+  const data = !portal ? raw : rel === "shared.js" ? prefill(raw) : rel === "manifest.json" ? portalManifest(raw) : raw;
   const crc = crc32(data);
   const local = Buffer.alloc(30);
   local.writeUInt32LE(0x04034b50, 0);

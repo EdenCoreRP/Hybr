@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "HYBRIS · Sync forum",
-  "version": "0.6.0",
-  "description": "Legge i topic di richiesta sul forum di ZeroRoleplay (solo lettura) e, con la tua conferma, li aggiunge agli abbattimenti di HYBRIS.",
+  "version": "0.7.0",
+  "description": "Collega il forum di ZeroRoleplay a HYBRIS: legge i topic (solo lettura) e aggiorna abbattimenti, motivi e decisioni da solo.",
   "permissions": [
     "storage"
   ],
@@ -27,16 +27,13 @@
       "run_at": "document_idle"
     }
   ],
-  "options_ui": {
-    "page": "options.html",
-    "open_in_tab": true
-  },
   "action": {
     "default_title": "HYBRIS · Sync forum",
     "default_icon": {
       "48": "icons/icon-48.png",
       "128": "icons/icon-128.png"
-    }
+    },
+    "default_popup": "popup.html"
   },
   "icons": {
     "48": "icons/icon-48.png",

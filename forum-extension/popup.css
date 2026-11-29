@@ -1,0 +1,109 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  width: 290px;
+  margin: 0;
+  padding: 14px 16px 16px;
+  background: #0d0d0d;
+  color: #e5e5e5;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+header strong {
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+#ver {
+  margin-left: auto;
+  color: #6b6b6b;
+  font-size: 11px;
+}
+.state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 6px;
+  font-weight: 800;
+  font-size: 14px;
+}
+.state i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6b6b6b;
+}
+.state.ok i {
+  background: #3fb950;
+  box-shadow: 0 0 10px rgb(63 185 80 / 0.6);
+}
+.muted {
+  margin: 0 0 8px;
+  color: #9a9a9a;
+  font-size: 12px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+button {
+  width: 100%;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 9px;
+  padding: 9px 10px;
+  background: transparent;
+  color: #ddd;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+button.primary {
+  border: 0;
+  background: linear-gradient(#c1121f, #8b0000);
+  color: #fff;
+}
+.row button.ghost {
+  width: auto;
+  flex: 0 0 auto;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+details {
+  margin-top: 12px;
+  color: #9a9a9a;
+  font-size: 12px;
+}
+summary {
+  cursor: pointer;
+}
+input {
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 9px;
+  padding: 8px 9px;
+  background: rgb(255 255 255 / 0.04);
+  color: #e5e5e5;
+  font: inherit;
+}
+input:focus {
+  outline: none;
+  border-color: rgb(193 18 31 / 0.7);
+}
+details button {
+  margin-top: 8px;
+}
+.err {
+  min-height: 0;
+  margin: 8px 0 0;
+  color: #ff6b74;
+  font-size: 12px;
+}

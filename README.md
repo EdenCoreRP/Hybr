@@ -70,7 +70,9 @@ Legge `bootstrap/accounts.json` (username, grado, Minecraft, Telegram, password 
 
 ### 5. Estensione forum
 
-Nel sito: Profilo → Estensione forum → scarica, carica in `chrome://extensions` (modalità sviluppatore), genera il token e incollalo nelle opzioni insieme all'indirizzo del sito (`https://<progetto>.vercel.app`).
+Nel sito: Profilo → Estensione forum → scarica, estrai e carica la cartella in `chrome://extensions` (modalità sviluppatore). Poi, sempre in Profilo, **Collega l'estensione**: il sito le passa il token da solo, non si copia niente. L'icona HYBRIS nel browser apre un piccolo riquadro (collegata / apri HYBRIS / scollega); non ci sono impostazioni da fare.
+
+Lo zip ha già l'indirizzo del sito: lo prende da `HYBRIS_URL` (variabile su Vercel) o, se manca, dal dominio di produzione del progetto. Usate quell'indirizzo per entrare in HYBRIS, così l'estensione lo riconosce.
 
 ### Note
 

@@ -9,9 +9,49 @@ const STATUSES = new Set(Object.keys(HYBRIS_STATUS_LABEL));
 const KINDS = new Set(["ABBATTIMENTO", "RAPIMENTO", "ALTRO"]);
 const SEVERITIES = new Set(["GRAVE", "AGGRAVANTE", "LIEVE"]);
 
+/** Only the portal address and the token are stored: everything else uses the built-in defaults. */
 async function settings() {
-  const s = await chrome.storage.local.get(HYBRIS_DEFAULTS);
-  return { ...HYBRIS_DEFAULTS, ...s, keywords: { ...HYBRIS_DEFAULTS.keywords, ...(s.keywords || {}) } };
+  const s = await chrome.storage.local.get({ baseUrl: HYBRIS_DEFAULTS.baseUrl, token: "" });
+  return { ...HYBRIS_DEFAULTS, baseUrl: s.baseUrl || HYBRIS_DEFAULTS.baseUrl, token: s.token || "" };
+}
+
+function originOf(raw) {
+  try {
+    const u = new URL(raw);
+    const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+    return u.protocol === "https:" || (local && u.protocol === "http:") ? u.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Checks a token against the portal and keeps it. Used by the popup (token pasted by hand) and by
+ * the HYBRIS site ("Collega l'estensione" in Profilo hands it over, nobody copies anything).
+ */
+async function connect(baseUrl, token) {
+  const origin = originOf(baseUrl);
+  if (!origin) return { ok: false, error: "bad_address" };
+  if (typeof token !== "string" || !/^hyb_[A-Za-z0-9_-]{40,60}$/.test(token)) return { ok: false, error: "bad_token" };
+  let res;
+  try {
+    res = await fetch(`${origin}/api/integrations/forum/lookup?url=${encodeURIComponent("https://zeroroleplay.it/forum/verifica")}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      credentials: "omit",
+    });
+  } catch {
+    return { ok: false, error: "unreachable" };
+  }
+  if (res.status === 401) return { ok: false, error: "invalid_token" };
+  if (res.status === 403) return { ok: false, error: "no_permission" };
+  if (!res.ok) return { ok: false, error: `http_${res.status}` };
+  await chrome.storage.local.set({ baseUrl: origin, token });
+  return { ok: true };
+}
+
+async function status() {
+  const s = await settings();
+  return { ok: true, data: { connected: Boolean(s.baseUrl && s.token), baseUrl: s.baseUrl, version: chrome.runtime.getManifest().version } };
 }
 
 async function call(path, init = {}) {
@@ -68,17 +108,39 @@ function importPayload(p, pageUrl) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  // Only our own content script, running on a forum page, may use the token.
-  if (sender.id !== chrome.runtime.id || !sender.tab || !isForumUrl(sender.tab.url || "")) {
+  if (sender.id !== chrome.runtime.id) {
     sendResponse({ ok: false, error: "forbidden" });
     return false;
   }
+  // The popup (an extension page, no tab): link status, connect by hand, disconnect.
+  if (!sender.tab) {
+    (async () => {
+      if (msg && msg.type === "status") sendResponse(await status());
+      else if (msg && msg.type === "connect") sendResponse(await connect(msg.baseUrl || (await settings()).baseUrl, msg.token));
+      else if (msg && msg.type === "disconnect") {
+        await chrome.storage.local.remove("token");
+        sendResponse({ ok: true });
+      } else sendResponse({ ok: false, error: "bad_request" });
+    })();
+    return true;
+  }
+  // The HYBRIS site itself (bridge.js): it can only ask the status and hand over a token for its own address.
+  const tabOrigin = originOf(sender.tab.url || "");
   (async () => {
+    const s = await settings();
+    if (tabOrigin && (tabOrigin === originOf(s.baseUrl) || tabOrigin === originOf(HYBRIS_DEFAULTS.baseUrl))) {
+      if (msg && msg.type === "status") sendResponse(await status());
+      else if (msg && msg.type === "connect") sendResponse(await connect(tabOrigin, msg.token));
+      else sendResponse({ ok: false, error: "forbidden" });
+      return;
+    }
+    // Only our own content script, running on a forum page, may use the token.
+    if (!isForumUrl(sender.tab.url || "")) {
+      sendResponse({ ok: false, error: "forbidden" });
+      return;
+    }
     const pageUrl = sender.tab.url;
-    if (msg && msg.type === "openOptions") {
-      await chrome.runtime.openOptionsPage();
-      sendResponse({ ok: true });
-    } else if (msg && msg.type === "settings") {
+    if (msg && msg.type === "settings") {
       const s = await settings();
       sendResponse({ ok: true, data: { configured: Boolean(s.baseUrl && s.token), autoSync: s.autoSync, selector: s.selector, keywords: s.keywords, baseUrl: s.baseUrl } });
     } else if (msg && msg.type === "lookup") {
@@ -131,4 +193,4 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   return true;
 });
 
-chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+// Clicking the toolbar icon opens popup.html (manifest "action.default_popup").

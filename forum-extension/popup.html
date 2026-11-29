@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <title>HYBRIS</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon-48.png" alt="" width="26" height="26" />
+      <strong>HYBRIS</strong>
+      <span id="ver"></span>
+    </header>
+
+    <section id="linked" hidden>
+      <p class="state ok"><i></i> Collegata</p>
+      <p class="muted" id="host"></p>
+      <p class="muted">Fa tutto da sola: apri il forum come sempre.</p>
+      <div class="row">
+        <button id="open" class="primary" type="button">Apri HYBRIS</button>
+        <button id="unlink" class="ghost" type="button">Scollega</button>
+      </div>
+    </section>
+
+    <section id="unlinked" hidden>
+      <p class="state"><i></i> Non collegata</p>
+      <p class="muted">Premi il pulsante: si apre HYBRIS e l'estensione si collega da sola.</p>
+      <button id="link" class="primary" type="button">Collega con HYBRIS</button>
+      <details>
+        <summary>Collega con un token</summary>
+        <input id="addr" type="url" placeholder="Indirizzo di HYBRIS (https://…)" autocomplete="off" spellcheck="false" hidden />
+        <input id="token" type="password" placeholder="hyb_…" autocomplete="off" spellcheck="false" />
+        <button id="save" type="button">Collega</button>
+      </details>
+      <p id="msg" class="err" role="status"></p>
+    </section>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -647,11 +647,15 @@
       if (!cfg.configured) {
         // Say so instead of staying silent on a request topic.
         if (REQUEST_HINT.test(area.title)) {
-          show([
-            el("div", { class: "title", text: "Estensione non collegata" }),
-            el("div", { class: "muted", text: "Apri le opzioni e incolla il token che trovi su HYBRIS, in Profilo → Estensione forum." }),
-            el("div", { class: "actions" }, [el("button", { class: "act", type: "button", text: "Apri le opzioni", onclick: () => send({ type: "openOptions" }) })]),
-          ]);
+          show(
+            cfg.baseUrl
+              ? [
+                  el("div", { class: "title", text: "Estensione non collegata" }),
+                  el("div", { class: "muted", text: "Si collega da sola: apri HYBRIS e lascia fare." }),
+                  el("div", { class: "actions" }, [el("a", { class: "act", style: "text-align:center;text-decoration:none", href: `${cfg.baseUrl.replace(/\/+$/, "")}/profilo#collega`, target: "_blank", rel: "noopener noreferrer", text: "Collega con HYBRIS" })]),
+                ]
+              : [el("div", { class: "title", text: "Estensione non collegata" }), el("div", { class: "muted", text: "Clicca l'icona HYBRIS in alto a destra nel browser per collegarla." })],
+          );
         }
         return;
       }

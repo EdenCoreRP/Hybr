@@ -86,6 +86,7 @@ export default async function ProfilePage() {
         {tokens && (
           <Section title="Estensione forum" className="scroll-mt-24 lg:col-span-2" bodyClassName="px-5 pb-5">
             <div id="estensione" />
+            <div id="collega" />
             <ExtensionSetup tokens={tokens} />
           </Section>
         )}
