@@ -57,6 +57,75 @@ test("non-video links are ignored; missing target stays empty for the member to 
   assert.equal(hybrisIsVideoUrl("javascript:alert(1)"), false);
 });
 
+// The real "Richiedi approvazione azione" topic: "Label:" with the value on the next line.
+test("ZeroRoleplay form: labels on their own line, motives and proofs in separate sections", () => {
+  const draft = hybrisBuildDraft({
+    title: "In esecuzione Abbattimento contro 24sxpe",
+    author: "perro_sahur",
+    lines: [
+      "Utente colpito:",
+      "24sxpe",
+      "",
+      "Tipo di azione:",
+      "Abbattimento",
+      "",
+      "Partecipanti all'azione:",
+      "Io, 24Sxpe, 24Merkap, 9osq",
+      "",
+      "Elenco dei motivi:",
+      "Mi ha rapinato mettendosi il passamontagna davanti a me, girando la testa per vedere dove andava lo ho visto indossarlo :d",
+      "",
+      "Prove:",
+      "https://www.youtube.com/watch?v=pg2GL75nD0Y",
+    ],
+    links: [{ href: "https://www.youtube.com/watch?v=pg2GL75nD0Y", context: "https://www.youtube.com/watch?v=pg2GL75nD0Y" }],
+  });
+  assert.equal(draft.target, "24sxpe");
+  assert.equal(draft.kind, "ABBATTIMENTO");
+  assert.equal(draft.motives.length, 1);
+  assert.ok(draft.motives[0].title.startsWith("Mi ha rapinato mettendosi il passamontagna"));
+  assert.ok(draft.motives[0].title.length <= 120);
+  assert.equal(draft.motives[0].videoUrl, "https://www.youtube.com/watch?v=pg2GL75nD0Y");
+  assert.deepEqual(draft.candidates, ["perro_sahur", "24Sxpe", "24Merkap", "9osq"]);
+  assert.equal(draft.form, true);
+});
+
+test("form variants: same-line values, several motives paired with several proofs, rapimento", () => {
+  const draft = hybrisBuildDraft({
+    title: "Rapimento contro Qualcuno",
+    author: "Gabriiw",
+    lines: [
+      "Utente colpito: @Mario_Rossi",
+      "Tipo di azione: Rapimento",
+      "Partecipanti all'azione: io e nadiiw",
+      "Elenco dei motivi:",
+      "1. Furto: mi ha rubato la macchina (grave)",
+      "2. Insulti in chat (lieve)",
+      "Prove:",
+      "https://medal.tv/games/minecraft/clips/aaa",
+      "https://youtu.be/bbb",
+    ],
+    links: [],
+  });
+  assert.equal(draft.target, "Mario_Rossi");
+  assert.equal(draft.kind, "RAPIMENTO");
+  assert.deepEqual(
+    draft.motives.map((m) => [m.title, m.severity, m.videoUrl]),
+    [
+      ["Furto: mi ha rubato la macchina", "GRAVE", "https://medal.tv/games/minecraft/clips/aaa"],
+      ["Insulti in chat", "LIEVE", "https://youtu.be/bbb"],
+    ],
+  );
+  assert.deepEqual(draft.candidates, ["Gabriiw", "nadiiw"]);
+});
+
+test("form with fewer proofs than motives reuses the last proof; no proofs leaves the link empty", () => {
+  const two = hybrisBuildDraft({ title: "Abbattimento", lines: ["Elenco dei motivi:", "Primo motivo", "Secondo motivo", "Prove:", "https://youtu.be/one"], links: [] });
+  assert.deepEqual(two.motives.map((m) => m.videoUrl), ["https://youtu.be/one", "https://youtu.be/one"]);
+  const none = hybrisBuildDraft({ title: "Abbattimento", lines: ["Elenco dei motivi:", "Unico motivo"], links: [] });
+  assert.equal(none.motives[0].videoUrl, "");
+});
+
 test("status keywords, final state first", () => {
   const k = HYBRIS_DEFAULTS.keywords;
   assert.equal(hybrisDetectStatus("[Approvata] Abbattimento", k), "APPROVATA");

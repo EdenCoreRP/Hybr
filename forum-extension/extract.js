@@ -53,6 +53,80 @@ function hybrisKind(text) {
   return "ABBATTIMENTO";
 }
 
+// ---------------------------------------------------------------- labelled request forms
+// ZeroRoleplay's "Richiedi approvazione azione" posts are a form: "Label:" then the value on the
+// following line(s), e.g. "Utente colpito:" / "24sxpe". Only these known labels open a section, so a
+// colon inside a motive's text never splits it.
+const HYBRIS_SECTION_LABELS = [
+  ["target", /^(?:utente|giocatore|player|nick(?:name)?)?\s*(?:colpit[oa]|bersaglio|vittima|target)\b|^(?:nick(?:name)?|ign)\s+(?:del|della)\s+(?:bersaglio|colpit[oa]|vittima)/],
+  ["kind", /^tipo(?:\s+di)?(?:\s+(?:azione|richiesta|abbattimento))?$|^azione$/],
+  ["participants", /^partecipant|^membri(?:\s+coinvolti)?$|^coinvolti$|^complici$|^chi\s+ha\s+partecipato/],
+  ["motives", /^(?:elenco\s+(?:dei\s+)?)?motiv[oi]|^ragion[ei]$|^cause?$/],
+  ["proofs", /^prov[ae]|^video$|^clip$|^link(?:\s+(?:delle\s+)?prove)?$|^registrazion[ei]$/],
+  ["other", /^(?:data|ora|orario|luogo|posizione|coordinate|note|gravit[aà]|descrizione|stato|esito|fazione|gruppo)\b/],
+];
+const HYBRIS_LABEL_LINE_RE = /^([^:：]{2,45}?)\s*[:：]\s*(.*)$/;
+
+/** Splits text lines into known labelled sections: [{ key, value: string[] }]. */
+function hybrisSections(lines) {
+  const out = [];
+  let cur = null;
+  for (const raw of lines) {
+    const line = String(raw).trim();
+    if (!line) continue;
+    const m = HYBRIS_LABEL_LINE_RE.exec(line);
+    const label = m ? hybrisNormalize(m[1].replace(/[*_]/g, "")).trim() : "";
+    const hit = m && !/^https?$/.test(label) ? HYBRIS_SECTION_LABELS.find(([, re]) => re.test(label)) : null;
+    if (hit) {
+      cur = { key: hit[0], value: [] };
+      out.push(cur);
+      if (m[2].trim()) cur.value.push(m[2].trim());
+      continue;
+    }
+    if (cur && cur.value.length < 60) cur.value.push(line);
+  }
+  return out;
+}
+
+/** First nickname in a section value ("@Mario_Rossi", "Mario_Rossi (ex Marione)"...). */
+function hybrisFirstNick(values) {
+  for (const v of values) {
+    for (const w of String(v).replace(HYBRIS_URL_IN_TEXT_RE, " ").split(/[\s,;/|()[\]]+/)) {
+      const n = w.replace(/^@/, "");
+      if (HYBRIS_NICK_RE.test(n) && /[A-Za-z0-9]/.test(n)) return n;
+    }
+  }
+  return "";
+}
+
+/** "Io, 24Sxpe e 9osq" -> nicknames; "io"/"me" stands for the topic's author. */
+function hybrisParticipants(values, author) {
+  const out = new Set();
+  for (const v of values) {
+    for (const part of String(v).split(/[,;/\n+&]+|\s+e\s+|\s+and\s+/i)) {
+      const p = part.trim().replace(/^@/, "");
+      if (/^(?:io|me|io stesso|me stesso)$/i.test(p)) {
+        if (author && HYBRIS_NICK_RE.test(author)) out.add(author);
+      } else if (HYBRIS_NICK_RE.test(p)) {
+        out.add(p);
+      } else {
+        // "perro_sahur (io)", "Gabriiw - cecchino": keep the nickname-looking first word.
+        const first = hybrisFirstNick([p]);
+        if (first) out.add(first);
+      }
+    }
+  }
+  return [...out].slice(0, 50);
+}
+
+/** Motive text cut to the 120 characters HYBRIS accepts, on a word boundary. */
+function hybrisClip(text) {
+  if (text.length <= 120) return text;
+  const cut = text.slice(0, 119);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > 60 ? cut.slice(0, space) : cut).replace(/[\s,;:.-]+$/, "")}…`;
+}
+
 /** Nickname-like words on the page; HYBRIS keeps only those matching its members. */
 function hybrisCandidates(lines) {
   const out = new Set();
@@ -66,14 +140,18 @@ function hybrisCandidates(lines) {
 }
 
 /**
- * @param {{ title: string, lines: string[], links: Array<{ href: string, context: string }> }} page
+ * @param {{ title: string, lines: string[], links: Array<{ href: string, context: string }>, author?: string }} page
+ *   `lines`/`links` come from the topic's first post when it can be found, `author` is who opened it.
  */
 function hybrisBuildDraft(page) {
   const lines = page.lines.map((l) => l.trim()).filter(Boolean);
+  const sections = hybrisSections(lines);
+  const section = (key) => sections.find((s) => s.key === key && s.value.length > 0);
+
+  // Every video link in the post, in order (links and plain-text URLs), each with the line around it.
   const seen = new Set();
-  const motives = [];
+  const videos = [];
   const links = [...page.links];
-  // Video URLs written as plain text (not as links) count too.
   for (const line of lines) {
     for (const url of line.match(HYBRIS_URL_IN_TEXT_RE) || []) links.push({ href: url, context: line });
   }
@@ -81,19 +159,51 @@ function hybrisBuildDraft(page) {
     const url = String(href).trim().replace(/[.,;]+$/, "");
     if (!hybrisIsVideoUrl(url) || seen.has(url)) continue;
     seen.add(url);
-    motives.push({
-      title: hybrisMotiveTitle(context) || `Motivo ${motives.length + 1}`,
-      severity: hybrisSeverity(context) || "LIEVE",
-      videoUrl: url.slice(0, 500),
-      include: true,
-    });
-    if (motives.length >= 30) break;
+    videos.push({ url: url.slice(0, 500), context });
   }
+
+  let motives;
+  const motiveSection = section("motives");
+  if (motiveSection) {
+    // Form layout: motives listed under "Elenco dei motivi", proofs under "Prove", paired in order.
+    const proofSection = section("proofs");
+    const proofs = [];
+    for (const v of proofSection ? proofSection.value : []) {
+      for (const url of v.match(HYBRIS_URL_IN_TEXT_RE) || []) {
+        const u = url.replace(/[.,;]+$/, "").slice(0, 500);
+        if (!proofs.includes(u)) proofs.push(u);
+      }
+    }
+    for (const v of videos) if (!proofs.includes(v.url)) proofs.push(v.url);
+    motives = motiveSection.value
+      .map((raw) => ({ raw, title: hybrisMotiveTitle(raw.replace(HYBRIS_URL_IN_TEXT_RE, " ")) }))
+      .filter((m) => m.title.length >= 3)
+      .slice(0, 30)
+      .map((m, i) => ({
+        title: hybrisClip(m.title),
+        severity: hybrisSeverity(m.raw) || "LIEVE",
+        videoUrl: proofs.length ? proofs[Math.min(i, proofs.length - 1)] : "",
+        include: true,
+      }));
+  } else {
+    // Free text: one motive per video link, titled by the line it sits in.
+    motives = videos.slice(0, 30).map((v, i) => ({
+      title: hybrisMotiveTitle(v.context) || `Motivo ${i + 1}`,
+      severity: hybrisSeverity(v.context) || "LIEVE",
+      videoUrl: v.url,
+      include: true,
+    }));
+  }
+
+  const targetSection = section("target");
+  const kindSection = section("kind");
+  const participantSection = section("participants");
   const all = `${page.title}\n${lines.join("\n")}`;
   return {
-    target: hybrisFindTarget(page.title, lines),
-    kind: hybrisKind(all),
+    target: (targetSection && hybrisFirstNick(targetSection.value)) || hybrisFindTarget(page.title, lines),
+    kind: hybrisKind(kindSection ? kindSection.value.join(" ") : all),
     motives,
-    candidates: hybrisCandidates(lines),
+    candidates: participantSection ? hybrisParticipants(participantSection.value, page.author) : hybrisCandidates(lines),
+    form: sections.length > 0,
   };
 }

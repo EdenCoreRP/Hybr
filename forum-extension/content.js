@@ -56,11 +56,31 @@
     return (a.textContent || "").trim();
   }
 
+  // The topic's first post: its text is the request form. Reading only that keeps menus, signatures
+  // and replies (with their own names and links) out of the draft.
+  const POST_HINT = /utente\s+colpit|elenco\s+dei\s+motivi|motiv[oi]\s*:|prov[ae]\s*:|bersaglio|vittima/i;
+  const POST_SELECTORS = [".bbWrapper", ".message-body", ".message-userContent", "[class*='message-body']", "[class*='post-body']", "[class*='postbody']", "[class*='post-content']", "article"];
+
+  function postRoot() {
+    for (const sel of POST_SELECTORS) {
+      for (const n of document.querySelectorAll(sel)) if (POST_HINT.test(n.innerText || "")) return n;
+    }
+    return document.querySelector("main") || document.body;
+  }
+
+  /** Who opened the topic ("Io" among the participants means them). */
+  function authorName() {
+    const art = document.querySelector("article[data-author]");
+    if (art) return (art.getAttribute("data-author") || "").trim();
+    const u = document.querySelector(".p-description .username, .message-name .username, .message-user .username, [itemprop='author'] [itemprop='name'], .username");
+    return u ? (u.textContent || "").trim() : "";
+  }
+
   function readPage(title) {
-    const root = document.querySelector("main") || document.body;
+    const root = postRoot();
     const lines = (root.innerText || "").split("\n").slice(0, 3000);
     const links = [...root.querySelectorAll("a[href]")].slice(0, 500).map((a) => ({ href: a.href, context: linkContext(a) }));
-    return { title, lines, links };
+    return { title, lines, links, author: authorName() };
   }
 
   // ---------------------------------------------------------------- UI helpers
@@ -176,21 +196,24 @@
   // ---------------------------------------------------------------- new topic: draft + confirmation
 
   function proposeImport(draft, detected, title) {
+    if (draft.motives.length === 0) draft.motives = [{ title: "", severity: "LIEVE", videoUrl: "", include: true }];
     const target = el("input", { type: "text", value: draft.target, placeholder: "Nickname Minecraft", maxlength: "16", spellcheck: "false" });
     const kind = select(KINDS, draft.kind);
     const status = select(LABEL, detected || "DA_VALUTARE");
-    const rows = draft.motives.map((m) => {
+    const rows = draft.motives.map((m, i) => {
       const on = el("input", { type: "checkbox" });
       on.checked = true;
       const t = el("input", { type: "text", value: m.title, maxlength: "120" });
       const sev = select(SEVERITIES, m.severity);
-      let hostName = m.videoUrl;
-      try {
-        hostName = new URL(m.videoUrl).hostname.replace(/^www\./, "");
-      } catch {}
-      const box = el("div", { class: "motive" }, [el("div", { class: "mhead" }, [on, el("span", { class: "host", text: `Prova: ${hostName}` })]), el("div", { class: "grid", style: "margin-top:6px;grid-template-columns:1fr 110px" }, [t, sev])]);
+      // The proof link stays editable: some topics list fewer proofs than motives, or none.
+      const proof = el("input", { type: "text", value: m.videoUrl, placeholder: "Link della prova (YouTube, Medal…)", spellcheck: "false", maxlength: "500" });
+      const box = el("div", { class: "motive" }, [
+        el("div", { class: "mhead" }, [on, el("span", { class: "host", text: `Motivo ${i + 1}` })]),
+        el("div", { class: "grid", style: "margin-top:6px;grid-template-columns:1fr 110px" }, [t, sev]),
+        el("div", { style: "margin-top:6px" }, [proof]),
+      ]);
       on.addEventListener("change", () => box.classList.toggle("off", !on.checked));
-      return { box, read: () => ({ include: on.checked, title: t.value.trim(), severity: sev.value, videoUrl: m.videoUrl }) };
+      return { box, read: () => ({ include: on.checked, title: t.value.trim(), severity: sev.value, videoUrl: proof.value.trim() }) };
     });
     const err = el("div", { class: "err" });
     const submit = el("button", { class: "act", type: "button", text: "Aggiungi a HYBRIS" });
@@ -201,6 +224,7 @@
       if (!/^[A-Za-z0-9_]{3,16}$/.test(nick)) return (err.textContent = "Inserisci il nickname Minecraft del bersaglio.");
       if (motives.length === 0) return (err.textContent = "Seleziona almeno un motivo.");
       if (motives.some((m) => m.title.length < 3)) return (err.textContent = "Ogni motivo deve avere un titolo di almeno 3 caratteri.");
+      if (motives.some((m) => !/^https?:\/\/\S+$/i.test(m.videoUrl))) return (err.textContent = "Ogni motivo selezionato deve avere il link della prova.");
       submit.disabled = true;
       const r = await send({ type: "import", payload: { targetNickname: nick, kind: kind.value, status: status.value, title: title.slice(0, 200), motives, candidates: draft.candidates } });
       if (!r.ok) {
@@ -249,11 +273,22 @@
         if (!s.ok) return;
         cfg = s.data;
       }
-      if (!cfg.configured || !area) return;
+      if (!area) return;
+      if (!cfg.configured) {
+        // Say so instead of staying silent on a request topic.
+        if (REQUEST_HINT.test(area.title)) {
+          show([
+            el("div", { class: "title", text: "Estensione non collegata" }),
+            el("div", { class: "muted", text: "Apri le opzioni e incolla il token che trovi su HYBRIS, in Profilo → Estensione forum." }),
+            el("div", { class: "actions" }, [el("button", { class: "act", type: "button", text: "Apri le opzioni", onclick: () => send({ type: "openOptions" }) })]),
+          ]);
+        }
+        return;
+      }
       const detected = hybrisDetectStatus(area.text, cfg.keywords);
       const page = readPage(area.title);
       const draft = hybrisBuildDraft(page);
-      const looksLikeRequest = draft.motives.length > 0 && REQUEST_HINT.test(`${area.title}\n${page.lines.slice(0, 80).join("\n")}`);
+      const looksLikeRequest = (draft.motives.length > 0 || draft.form) && REQUEST_HINT.test(`${area.title}\n${page.lines.slice(0, 80).join("\n")}`);
       if (!looksLikeRequest && !detected) return;
 
       const r = await send({ type: "lookup" });

@@ -3,7 +3,8 @@
 // or an import of the page they run on, nothing else.
 importScripts("shared.js");
 
-const FORUM_HOSTS = new Set(["zeroroleplay.it", "www.zeroroleplay.it"]);
+// The forum lives on zeroroleplay.it (any subdomain, any path): pages are only read, never contacted.
+const FORUM_DOMAIN = "zeroroleplay.it";
 const STATUSES = new Set(Object.keys(HYBRIS_STATUS_LABEL));
 const KINDS = new Set(["ABBATTIMENTO", "RAPIMENTO", "ALTRO"]);
 const SEVERITIES = new Set(["GRAVE", "AGGRAVANTE", "LIEVE"]);
@@ -39,7 +40,7 @@ async function call(path, init = {}) {
 function isForumUrl(raw) {
   try {
     const u = new URL(raw);
-    return u.protocol === "https:" && FORUM_HOSTS.has(u.hostname) && u.pathname.startsWith("/forum/");
+    return u.protocol === "https:" && (u.hostname === FORUM_DOMAIN || u.hostname.endsWith(`.${FORUM_DOMAIN}`));
   } catch {
     return false;
   }
@@ -74,7 +75,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   (async () => {
     const pageUrl = sender.tab.url;
-    if (msg && msg.type === "settings") {
+    if (msg && msg.type === "openOptions") {
+      await chrome.runtime.openOptionsPage();
+      sendResponse({ ok: true });
+    } else if (msg && msg.type === "settings") {
       const s = await settings();
       sendResponse({ ok: true, data: { configured: Boolean(s.baseUrl && s.token), autoSync: s.autoSync, selector: s.selector, keywords: s.keywords, baseUrl: s.baseUrl } });
     } else if (msg && msg.type === "lookup") {
