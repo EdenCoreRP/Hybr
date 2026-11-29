@@ -4,6 +4,7 @@
     "backend": {
       "root": "backend",
       "framework": "express",
+      "entrypoint": "app.js",
       "installCommand": "cd .. && npm install",
       "buildCommand": "cd .. && npm run build:shared && npm run build:vercel -w @hybris/backend"
     },
