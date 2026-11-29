@@ -1,0 +1,4 @@
+{
+  "//": "Vercel flattens src/ into the function root, leaving backend/package.json outside it: this keeps the compiled backend an ES module there.",
+  "type": "module"
+}
