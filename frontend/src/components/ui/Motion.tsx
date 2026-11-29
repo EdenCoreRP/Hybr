@@ -16,7 +16,8 @@ function useEased(target: number, duration: number) {
     let frame = 0;
     const start = performance.now();
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
+      // The first frame can be stamped slightly before `start`: never go below zero.
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
       setValue(target * (1 - Math.pow(1 - t, 3)));
       if (t < 1) frame = requestAnimationFrame(tick);
     };

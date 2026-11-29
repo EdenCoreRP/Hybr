@@ -194,8 +194,9 @@
   --lag: 0deg;
   position: relative;
   overflow: hidden;
-  perspective: 1000px;
-  perspective-origin: 50% 35%;
+  /* Weak perspective seen from the middle: a strong one made full-body models look like they were leaning. */
+  perspective: 2600px;
+  perspective-origin: 50% 50%;
 }
 /* Full-body viewers let flung arms leave the box instead of being cut off. */
 .mc-scene.mc-free {
@@ -231,7 +232,7 @@
   animation: mc-enter 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .mc-model {
-  transform: rotateX(-8deg) rotateY(var(--yaw));
+  transform: rotateX(-4deg) rotateY(var(--yaw));
 }
 .mc-dragging .mc-model {
   animation-play-state: paused;
@@ -241,6 +242,16 @@
   background-repeat: no-repeat;
   image-rendering: pixelated;
   backface-visibility: hidden;
+}
+/* Outer layer: its faces carry the sides of their pixels (see PixelSides). */
+.mc-layer {
+  transform-style: preserve-3d;
+}
+.mc-side {
+  position: absolute;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  filter: brightness(0.72);
 }
 
 /* idle: slow turn, breathing arms, head looking around */
@@ -291,10 +302,10 @@
 }
 @keyframes mc-sway {
   from {
-    transform: rotateX(-8deg) rotateY(var(--yaw));
+    transform: rotateX(-4deg) rotateY(var(--yaw));
   }
   to {
-    transform: rotateX(-8deg) rotateY(calc(var(--yaw) + 22deg));
+    transform: rotateX(-4deg) rotateY(calc(var(--yaw) + 22deg));
   }
 }
 @keyframes mc-swing {

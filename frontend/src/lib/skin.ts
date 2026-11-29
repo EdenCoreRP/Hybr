@@ -1,9 +1,51 @@
 "use client";
 
-export type LoadedSkin = { image: ImageBitmap; model: "classic" | "slim"; objectUrl: string; legacy: boolean };
+/**
+ * A skin ready to draw. `mask[y * 64 + x]` is 1 where the (cleaned) texture has a pixel: the 3D
+ * model uses it to give the outer layer's pixels their sides.
+ */
+export type LoadedSkin = { image: ImageBitmap; model: "classic" | "slim"; objectUrl: string; legacy: boolean; mask: Uint8Array };
 
 // One request per UUID per page lifetime, shared by every avatar on screen.
 const cache = new Map<string, Promise<LoadedSkin | null>>();
+
+/** Outer-layer areas of the 64x64 texture (hat, jacket, sleeves, trousers); 64x32 skins only have the hat. */
+function isOuterLayer(x: number, y: number, legacy: boolean): boolean {
+  if (y < 16) return x >= 32; // hat
+  if (legacy) return false;
+  if (y >= 32 && y < 48) return x < 56; // right trouser, jacket, right sleeve
+  if (y >= 48) return x < 16 || x >= 48; // left trouser, left sleeve
+  return false;
+}
+
+/**
+ * Whole pixels, like in game: the base layer is always solid and every outer-layer pixel is either
+ * fully there or not at all (no half-transparent pixels painted on only part of the model).
+ */
+async function solidify(source: ImageBitmap): Promise<{ blob: Blob; mask: Uint8Array }> {
+  const w = source.width;
+  const h = source.height;
+  const legacy = h === 32;
+  const canvas = new OffscreenCanvas(w, h);
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(source, 0, 0);
+  const img = ctx.getImageData(0, 0, w, h);
+  const px = img.data;
+  // Old 64x32 skins often fill the hat area with a solid colour: the game then ignores it.
+  let hatSolid = legacy;
+  for (let y = 0; y < 16 && hatSolid; y++) for (let x = 32; x < 64; x++) if (px[(y * w + x) * 4 + 3]! < 128) hatSolid = false;
+  const mask = new Uint8Array(64 * 64);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const a = (y * w + x) * 4 + 3;
+      const outer = isOuterLayer(x, y, legacy);
+      px[a] = outer ? (px[a]! >= 128 && !hatSolid ? 255 : 0) : 255;
+      if (x < 64 && y < 64) mask[y * 64 + x] = px[a] ? 1 : 0;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return { blob: await canvas.convertToBlob({ type: "image/png" }), mask };
+}
 
 export function loadSkin(uuid: string): Promise<LoadedSkin | null> {
   let p = cache.get(uuid);
@@ -11,13 +53,15 @@ export function loadSkin(uuid: string): Promise<LoadedSkin | null> {
     p = (async () => {
       const res = await fetch(`/api/minecraft/skins/${uuid}`, { credentials: "same-origin" });
       if (!res.ok) return null;
-      const blob = await res.blob();
+      const original = await createImageBitmap(await res.blob());
+      const { blob, mask } = await solidify(original);
       const image = await createImageBitmap(blob);
       return {
         image,
         model: res.headers.get("x-skin-model") === "slim" ? ("slim" as const) : ("classic" as const),
         objectUrl: URL.createObjectURL(blob),
         legacy: image.height === 32,
+        mask,
       };
     })().catch(() => null);
     cache.set(uuid, p);
