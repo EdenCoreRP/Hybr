@@ -36,7 +36,8 @@ type Face = { name: string; fx: number; fy: number; fw: number; fh: number; sw: 
 function PixelSides({ f, skin, kx, ky, depth }: { f: Face; skin: LoadedSkin; kx: number; ky: number; depth: number }) {
   const texH = skin.legacy ? 32 : 64;
   const solid = (i: number, j: number) => i >= 0 && j >= 0 && i < f.fw && j < f.fh && skin.mask[(f.fy + j) * 64 + f.fx + i] === 1;
-  const url = `url("${skin.objectUrl}")`;
+  // Pre-darkened copy of the skin: sides look shaded without a CSS filter on each strip.
+  const url = `url("${skin.sideUrl}")`;
   const INSET = 0.6;
   const sides: React.ReactNode[] = [];
 
@@ -177,8 +178,9 @@ function Part({ x, y, offsetY, react = "", className = "", children }: { x: numb
 function Model({ skin, u, framing }: { skin: LoadedSkin; u: number; framing: Framing }) {
   const aw = skin.model === "slim" ? 3 : 4;
   const modern = !skin.legacy;
-  // Pixel sides only where they can be seen (not on small heads in lists).
-  const solid = u >= 5;
+  // Pixel sides (hundreds of extra elements per model) only on the big full-body model, one per
+  // page: on cards, lists and heads they would cost a lot of frames for detail too small to see.
+  const solid = framing === "full" && u >= 5;
   const head = (
     <Part x={0} y={-24 * u} offsetY={-4 * u} react="rotateY(var(--lag))" className="mc-anim-head">
       <Box w={8} h={8} d={8} uv={[0, 0]} skin={skin} u={u} />
@@ -360,6 +362,16 @@ export function SkinModel({
   const [skin, setSkin] = useState<LoadedSkin | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing">(uuid ? "loading" : "missing");
   const spin = useSpin(interactive && state === "ready");
+
+  // Off screen, the idle animations stop (`.mc-off` pauses them): a long list of members only
+  // animates the avatars you can see.
+  useEffect(() => {
+    const el = spin.ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => el.classList.toggle("mc-off", !entry!.isIntersecting), { rootMargin: "100px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [spin.ref]);
 
   useEffect(() => {
     if (!uuid) {

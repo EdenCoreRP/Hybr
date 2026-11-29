@@ -251,7 +251,11 @@
   position: absolute;
   background-repeat: no-repeat;
   image-rendering: pixelated;
-  filter: brightness(0.72);
+}
+/* Off screen: animations stop until the avatar is visible again (see SkinModel). */
+.mc-off,
+.mc-off * {
+  animation-play-state: paused !important;
 }
 
 /* idle: slow turn, breathing arms, head looking around */

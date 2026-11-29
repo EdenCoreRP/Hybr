@@ -30,7 +30,8 @@ export function PlayerCard({ href, uuid, nickname, subtitle, banner = "HYBRIS", 
       </div>
     </>
   );
-  const cls = `glass group block overflow-hidden transition-[transform,border-color,box-shadow] duration-300 ${dim ? "opacity-55" : ""} ${href ? "hover:-translate-y-1 hover:border-blood-bright/40 hover:shadow-[0_18px_50px_-20px_rgb(193_18_31/0.55)]" : ""}`;
+  // Solid background, not "glass": a backdrop blur behind animated 3D avatars is redrawn every frame.
+  const cls = `group block overflow-hidden rounded-[var(--radius-card)] border border-line bg-[#111111] shadow-[0_1px_3px_rgb(0_0_0/0.4)] transition-[transform,border-color,box-shadow] duration-300 ${dim ? "opacity-55" : ""} ${href ? "hover:-translate-y-1 hover:border-blood-bright/40 hover:shadow-[0_18px_50px_-20px_rgb(193_18_31/0.55)]" : ""}`;
   return href ? (
     <Link href={href} className={cls}>
       {body}

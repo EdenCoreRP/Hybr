@@ -4,7 +4,15 @@
  * A skin ready to draw. `mask[y * 64 + x]` is 1 where the (cleaned) texture has a pixel: the 3D
  * model uses it to give the outer layer's pixels their sides.
  */
-export type LoadedSkin = { image: ImageBitmap; model: "classic" | "slim"; objectUrl: string; legacy: boolean; mask: Uint8Array };
+export type LoadedSkin = {
+  image: ImageBitmap;
+  model: "classic" | "slim";
+  objectUrl: string;
+  /** The same texture, darker: the sides of the outer layer's pixels (no CSS filter, which is slow on many elements). */
+  sideUrl: string;
+  legacy: boolean;
+  mask: Uint8Array;
+};
 
 // One request per UUID per page lifetime, shared by every avatar on screen.
 const cache = new Map<string, Promise<LoadedSkin | null>>();
@@ -22,7 +30,7 @@ function isOuterLayer(x: number, y: number, legacy: boolean): boolean {
  * Whole pixels, like in game: the base layer is always solid and every outer-layer pixel is either
  * fully there or not at all (no half-transparent pixels painted on only part of the model).
  */
-async function solidify(source: ImageBitmap): Promise<{ blob: Blob; mask: Uint8Array }> {
+async function solidify(source: ImageBitmap): Promise<{ blob: Blob; sideBlob: Blob; mask: Uint8Array }> {
   const w = source.width;
   const h = source.height;
   const legacy = h === 32;
@@ -44,7 +52,14 @@ async function solidify(source: ImageBitmap): Promise<{ blob: Blob; mask: Uint8A
     }
   }
   ctx.putImageData(img, 0, 0);
-  return { blob: await canvas.convertToBlob({ type: "image/png" }), mask };
+  const blob = await canvas.convertToBlob({ type: "image/png" });
+  for (let i = 0; i < px.length; i += 4) {
+    px[i] = Math.round(px[i]! * 0.72);
+    px[i + 1] = Math.round(px[i + 1]! * 0.72);
+    px[i + 2] = Math.round(px[i + 2]! * 0.72);
+  }
+  ctx.putImageData(img, 0, 0);
+  return { blob, sideBlob: await canvas.convertToBlob({ type: "image/png" }), mask };
 }
 
 export function loadSkin(uuid: string): Promise<LoadedSkin | null> {
@@ -54,12 +69,13 @@ export function loadSkin(uuid: string): Promise<LoadedSkin | null> {
       const res = await fetch(`/api/minecraft/skins/${uuid}`, { credentials: "same-origin" });
       if (!res.ok) return null;
       const original = await createImageBitmap(await res.blob());
-      const { blob, mask } = await solidify(original);
+      const { blob, sideBlob, mask } = await solidify(original);
       const image = await createImageBitmap(blob);
       return {
         image,
         model: res.headers.get("x-skin-model") === "slim" ? ("slim" as const) : ("classic" as const),
         objectUrl: URL.createObjectURL(blob),
+        sideUrl: URL.createObjectURL(sideBlob),
         legacy: image.height === 32,
         mask,
       };
